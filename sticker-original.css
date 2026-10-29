@@ -3,7 +3,6 @@
 body.sticker-original{background-color:var(--paper);background-image:radial-gradient(#d4d8bd .7px,transparent .7px);background-size:20px 20px}
 .intro h1,.intro h2,.branch-title,.extreme-title{font-family:var(--ui-font);font-weight:700}
 .intro h1 span{color:#4f6e43}.intro .target{background:linear-gradient(transparent 58%,#dfedbd 58%)}
-.audience-note{color:#5d6e5c}
 .activity-nav a:not(.is-fully-completed){color:#43533d;background:#fffdf3;border:1.5px solid #a1ad91;border-radius:17px 22px 18px 21px;box-shadow:2px 3px 0 #d7ddc8}
 .activity-nav a:not(.is-fully-completed):hover,.activity-nav a:not(.is-fully-completed)[aria-current]{color:#324730;background:#d6e8b4;border-color:#52634c;box-shadow:3px 4px 0 #9fab87}
 .activity-nav a:not(.is-fully-completed) .orbit-number{color:#5d6e5c}

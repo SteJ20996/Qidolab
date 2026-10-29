@@ -16,7 +16,7 @@ test('traditional Chinese walkthrough and all four interactive games work; langu
  await import('../footer-contact.mjs?classics-ui');
  await import('../classics/app.mjs');
  assert.equal(w.document.documentElement.lang,'zh-TW');
- assert.match(w.document.querySelector('.intro h1').textContent,/經典換個玩/);
+ assert.match(w.document.querySelector('.collection-hero h1').textContent,/經典換個玩/);
  assert.match(w.document.querySelector('#walkthrough').textContent,/第 1 \/ 3 步/);
  const iconFor=key=>'../assets/games/'+key+'.svg?v=1';
  for(const tab of w.document.querySelectorAll('.game-tabs a[data-game]')){

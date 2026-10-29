@@ -2,7 +2,6 @@ import {COPY as COMMON,LANGUAGES} from '../playtest/copy.mjs';
 export {LANGUAGES};
 export const COPY={...COMMON,
  title:['Qidolab · Just One More','Qidolab · 数字不打烊','Qidolab · 數字不打烊','Qidolab · ¡Una más!'],
- preview:['FOUR MORE GAMES · 10 ROUNDS EACH','四种新玩法 · 每种 10 关','四種新玩法 · 每種 10 關','CUATRO JUEGOS MÁS · 10 RETOS CADA UNO'],
  heading:['Four new ways to get stuck. And unstuck.','四种新玩法，换个角度想。','四種新玩法，換個角度想。','Cuatro ideas para darle otra vuelta.'],
  intro:['Start with the animated example, then try any of the ten fixed rounds. No timer. Undo freely.','先看动画例题，再挑选十道固定关卡中的任意一关。不计时，随时撤回。','先看動畫例題，再挑選十道固定關卡中的任意一關。不計時，隨時復原。','Mira el ejemplo animado y elige cualquiera de los diez retos fijos. Sin reloj; puedes deshacer.'],
  echo:['After You','迟到一步','遲到一步','Un paso después'],mixed:['Mixed Signals','线索串台','線索串台','Pistas cruzadas'],tally:['Two-Way Tally','横竖两笔账','橫豎兩筆帳','Cuentas cruzadas'],both:['Both Ways','反着也得通','反著也得通','De ida y vuelta'],
