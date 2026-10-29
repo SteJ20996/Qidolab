@@ -18,10 +18,17 @@ test('traditional Chinese walkthrough and all four interactive games work; langu
  assert.equal(w.document.documentElement.lang,'zh-TW');
  assert.match(w.document.querySelector('.intro h1').textContent,/經典換個玩/);
  assert.match(w.document.querySelector('#walkthrough').textContent,/第 1 \/ 3 步/);
+ const iconFor=key=>'../assets/games/'+key+'.svg?v=1';
+ for(const tab of w.document.querySelectorAll('.game-tabs a[data-game]')){
+  assert.equal(tab.querySelector('.game-icon').getAttribute('aria-hidden'),'true');
+  assert.equal(tab.querySelector('.game-icon img').getAttribute('src'),iconFor(tab.dataset.game));
+  assert.ok(readFileSync(new URL('../assets/games/'+tab.dataset.game+'.svg',import.meta.url),'utf8').startsWith('<svg'));
+ }
+ assert.equal(w.document.querySelector('.round-icon img').getAttribute('src'),iconFor('fox'));
  click('[data-action=guide-next]');click('[data-action=guide-next]');click('[data-action=guide-next]');
  for(const den of [4,3,2,4,3,2])click(`[data-action=fox-pick][data-value="${den}"]`);
  click('[data-action=fox-check]');assert.match(w.document.querySelector('.feedback').textContent,/保證找到了/);
- click('[data-game=river]');for(const passenger of ['goat','solo','wolf','goat','cabbage','solo','goat']){click(`[data-action=passenger][data-value="${passenger}"]`);click('[data-action=river-cross]');}
+ click('[data-game=river]');assert.equal(w.document.querySelector('.round-icon img').getAttribute('src'),iconFor('river'));for(const passenger of ['goat','solo','wolf','goat','cabbage','solo','goat']){click(`[data-action=passenger][data-value="${passenger}"]`);click('[data-action=river-cross]');}
  assert.match(w.document.querySelector('.feedback').textContent,/平安到對岸/);
  click('[data-game=hanoi]');for(const peg of [0,2,0,1,2,1,0,2,1,0,1,2,0,2])click(`[data-action=peg][data-value="${peg}"]`);
  assert.match(w.document.querySelector('.feedback').textContent,/搬好了/);

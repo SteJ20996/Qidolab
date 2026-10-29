@@ -3,7 +3,6 @@ import {COPY,languages,format} from './copy.mjs?v=2';
 import {syncLanguageURL} from '../language-url.mjs';
 const $=selector=>document.querySelector(selector);
 const games=['fox','river','hanoi','queens'];
-const icons={fox:'🦊',river:'⛵',hanoi:'🗼',queens:'♛'};
 const itemNames={en:['Wolf','Goat','Cabbage'],'zh-CN':['狼','羊','菜'],'zh-TW':['狼','羊','菜'],'es-MX':['Lobo','Cabra','Col']};
 const itemIcons={wolf:'🐺',goat:'🐐',cabbage:'🥬'};
 const read=(key,fallback)=>{try{return localStorage.getItem(key)??fallback;}catch{return fallback;}};
@@ -31,7 +30,7 @@ function demoArt(){const step=guideStep;return {
 function renderGuide(){const host=$('#walkthrough');if(!guideOpen){host.innerHTML='<button class="subtle" type="button" data-action="replay">'+html(t('replay'))+' ↻</button>';return;}
  host.innerHTML='<div class="guide-top"><span class="eyebrow">'+html(t('demo'))+'</span><span>'+html(t('step',{n:guideStep+1}))+'</span></div><div class="guide-stage" key="'+game+'-'+guideStep+'"><div class="guide-art" aria-hidden="true">'+demoArt()+'</div><p>'+html(copy.guide[game][guideStep])+'</p></div><div class="guide-bottom"><div class="step-dots" aria-hidden="true">'+[0,1,2].map(i=>'<i class="'+(i===guideStep?'active':'')+'"></i>').join('')+'</div><button type="button" data-action="skip" class="subtle">'+html(t('skip'))+'</button><button type="button" data-action="guide-next" class="primary">'+html(t(guideStep===2?'start':'next'))+'</button></div>';}
 const button=(action,label,extra='')=>'<button type="button" data-action="'+action+'" '+extra+'>'+html(label)+'</button>';
-function renderPlay(){const head='<div class="play-head"><span class="round-icon" aria-hidden="true">'+icons[game]+'</span><div><span class="eyebrow">'+html(copy.title)+'</span><h2>'+html(copy[game])+'</h2></div></div><p>'+html(copy[game+'Rule'])+'</p><p class="goal">'+html(copy[game+'Goal'])+'</p>';
+function renderPlay(){const head='<div class="play-head"><span class="round-icon" aria-hidden="true"><img class="game-art" src="../assets/games/'+game+'.svg?v=1" width="72" height="72" alt="" draggable="false"></span><div><span class="eyebrow">'+html(copy.title)+'</span><h2>'+html(copy[game])+'</h2></div></div><p>'+html(copy[game+'Rule'])+'</p><p class="goal">'+html(copy[game+'Goal'])+'</p>';
  let body='';if(game==='fox')body=foxUI();if(game==='river')body=riverUI();if(game==='hanoi')body=hanoiUI();if(game==='queens')body=queensUI();
  $('#play').innerHTML=head+body+'<div class="tools">'+button('hint',t('hint'))+button('undo',t('undo'))+button('reset',t('reset'))+'</div><p class="feedback" role="status">'+html(feedbackText())+'</p>';
 }
