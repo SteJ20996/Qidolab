@@ -41,6 +41,17 @@ test('language URLs keep the game route and expose matching canonical and altern
  }
 });
 
+test('static English metadata matches the generator before JavaScript runs',()=>{
+ // Crawlers and link previews read the HTML as published; run build:metadata when pages changes.
+ for(const [route,{en:[title,description]}] of Object.entries(pages)){
+  const dom=new JSDOM(fs.readFileSync(new URL('.'+route+'index.html',root),'utf8')),d=dom.window.document;
+  assert.equal(d.title,'Qidolab · '+title,route);
+  assert.equal(d.querySelector('meta[name=description]').content,description,route);
+  assert.equal(d.querySelector('link[rel=canonical]').href,'https://qidolab.com'+route+'?lang=en',route);
+  dom.window.close();
+ }
+});
+
 test('a slow Traditional selection cannot overwrite a newer language or game progress',async()=>{
  const dom=new JSDOM('<select id="language-select"><option value="en">English</option><option value="zh-TW">繁體中文</option><option value="es-MX">Español</option></select>',{url:'https://qidolab.test/?lang=en#water'});
  Object.assign(globalThis,{window:dom.window,document:dom.window.document,location:dom.window.location,localStorage:dom.window.localStorage,CustomEvent:dom.window.CustomEvent});

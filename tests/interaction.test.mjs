@@ -65,20 +65,21 @@ test('page IDs are unique and the Quidence link names its own heading in every l
 
 test('localized collection names keep their nested link labels and decorative arrow', () => {
   const names = {
-    en: ['Think Again!', 'Just One More'],
-    'zh-CN': ['十八般脑洞', '数字不打烊'],
-    'zh-TW': ['十八般腦洞', '數字不打烊'],
-    'es-MX': ['Dale una vuelta', '¡Una más!']
+    en: ['Think Again!', 'Just One More', 'Just one puzzle. For now.'],
+    'zh-CN': ['十八般脑洞', '数字不打烊', '先玩一题，再说。'],
+    'zh-TW': ['十八般腦洞', '數字不打烊', '先玩一題，再說。'],
+    'es-MX': ['Dale una vuelta', '¡Una más!', 'Un juego y luego vemos.']
   };
   for (const language of [...locales, ...locales].reverse()) {
     setLocale(language);
     translateDOM();
-    const [original, more] = names[language];
+    const [original, more, tagline] = names[language];
     assert.equal(document.querySelector('.collection-name').textContent, original);
     assert.equal(document.querySelector('[data-collection=more] [data-collection-text=moreName]').textContent, more);
     assert.equal(document.querySelector('[data-collection=more] .collection-state').textContent, '↗');
     assert.equal(document.querySelector('[data-collection=more]').getAttribute('href'), './2/');
     assert.ok(document.querySelector('[data-i18n="branch.audience"]').textContent.trim());
+    assert.equal(document.querySelector('.collection-hero .hero-subtitle').textContent, tagline);
   }
 });
 
