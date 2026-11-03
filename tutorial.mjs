@@ -44,7 +44,7 @@ export function createTutorial(doc,extension={}){
   if(focus){host.querySelector('#tour-title').focus({preventScroll:true});host.scrollIntoView?.({block:'start',behavior:'instant'});}
  }
  function click(e){const b=e.target.closest('[data-tour]');if(!b||!host.contains(b)||b.disabled)return;const action=b.dataset.tour;
-  if(action==='open'){open=true;step=0;}else if(action==='close'){open=false;seen[game]=true;try{win.localStorage.setItem(KEY,JSON.stringify(seen));}catch{}}
+  if(action==='open'){open=true;step=0;}else if(action==='close'){open=false;seen[game]=true;try{/* keep games another tab dismissed meanwhile */const latest=JSON.parse(win.localStorage.getItem(KEY)||'{}');if(latest&&typeof latest==='object')for(const [id,value] of Object.entries(latest))if(value===true)seen[id]=true;win.localStorage.setItem(KEY,JSON.stringify(seen));}catch{}}
   else if(action==='next')step=Math.min(step+1,LESSONS[game].length-1);else if(action==='back')step=Math.max(0,step-1);
   session[game]={open,step};render(true);
  }

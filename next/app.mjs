@@ -2,8 +2,9 @@ import {syncLanguageURL} from '../language-url.mjs';
 import {PUZZLES} from './puzzles.mjs';
 import * as E from './engine.mjs';
 import {LANGUAGES,t as translate} from './copy.mjs';
-import {createTutorial} from '../tutorial.mjs?v=3';
+import {createTutorial} from '../tutorial.mjs?v=4';
 import {guideExtension} from './guides.mjs';
+import {createProgressSync} from '../progress-sync.mjs';
 const KEY='qidolab-four-new-v1',GAMES=['echo','mixed','tally','both'];
 export function createApp(doc=document){
  const win=doc.defaultView,$=s=>doc.querySelector(s),all=s=>[...doc.querySelectorAll(s)],tutorial=createTutorial(doc,guideExtension);
@@ -15,11 +16,12 @@ export function createApp(doc=document){
   const order=[];if(g==='both'&&Array.isArray(d.order))for(const id of d.order){if(Number.isInteger(id)&&id>=0&&id<p.cards.length&&!order.includes(id))order.push(id);else break;}
   return {moves:g==='echo'?E.replayEcho(p,d.moves).moves:[],order,flips:Array.from({length:9},(_,i)=>d.flips?.[i]===true),assignment,draft:typeof d.draft==='string'?d.draft.slice(0,4).replace(/[^0-9 ]/g,' '):'',checked:d.checked===true};
  }
- const progress=Object.fromEntries(GAMES.map(g=>[g,PUZZLES[g].map((p,i)=>{const d=raw?.[g]?.[i];return {...fields(p,d,g),history:(Array.isArray(d?.history)?d.history:[]).slice(-80).map(h=>fields(p,h,g)),solved:d?.solved===true,helped:d?.helped===true,assisted:d?.assisted===true};})]));
+ const load=data=>Object.fromEntries(GAMES.map(g=>[g,PUZZLES[g].map((p,i)=>{const d=data?.[g]?.[i];return {...fields(p,d,g),history:(Array.isArray(d?.history)?d.history:[]).slice(-80).map(h=>fields(p,h,g)),solved:d?.solved===true,helped:d?.helped===true,assisted:d?.assisted===true};})]));
+ const progress=load(raw),sync=createProgressSync(()=>win.localStorage,KEY,load,['solved','helped','assisted']);sync.remember(progress,progress);
  const puzzle=()=>PUZZLES[game][round],record=()=>progress[game][round];
  const snapshot=r=>({moves:r.moves.map(x=>({...x})),order:[...r.order],flips:[...r.flips],assignment:[...r.assignment],draft:r.draft,checked:r.checked});
  function before(){const r=record();r.history.push(snapshot(r));r.history=r.history.slice(-80);r.checked=false;}
- function save(){try{win.localStorage.setItem(KEY,JSON.stringify(progress));win.localStorage.setItem('quidence-locale-v1',lang);storageFailed=false;}catch{storageFailed=true;}}
+ function save(){try{sync.write(progress);win.localStorage.setItem('quidence-locale-v1',lang);storageFailed=false;}catch{storageFailed=true;}}
  function won(){const p=puzzle(),r=record();return game==='echo'?E.echoWon(p,E.replayEcho(p,r.moves)):game==='both'?E.bothState(p,r.order).won:game==='tally'?E.tallyState(p,r.flips).won:r.checked&&E.mixedWon(p,r.draft,r.assignment);}
  function mark(){if(won()&&!record().solved){record().solved=true;record().helped=record().assisted;}}
  function clear(){side=null;selectedFeedback=null;hint=false;answer=false;notice='';}
@@ -63,10 +65,11 @@ export function createApp(doc=document){
  }
  function input(event){const el=event.target;if(!el.matches('[data-digit]')||game!=='mixed')return;const old=record().draft,inputs=all('[data-digit]');const clean=el.value.normalize('NFKC').replace(/[^0-9]/g,'');el.value=clean.slice(0,1);before();record().draft=inputs.map(e=>e.value||' ').join('');if(record().draft===old)record().history.pop();record().checked=false;notice='';hint=false;save();render();if(clean)doc.getElementById(`code-${Number(el.dataset.digit)+1}`)?.focus();}
  function paste(event){const el=event.target;if(!el.matches('[data-digit]')||game!=='mixed')return;event.preventDefault();const digits=(event.clipboardData?.getData('text')||'').normalize('NFKC').replace(/[^0-9]/g,'');if(!digits)return;const fields=all('[data-digit]'),start=digits.length>=4?0:Number(el.dataset.digit);before();[...digits].slice(0,4-start).forEach((n,i)=>fields[start+i].value=n);record().draft=fields.map(e=>e.value||' ').join('');notice='';hint=false;save();render();doc.getElementById(`code-${Math.min(3,start+digits.length)}`)?.focus();}
- function keydown(event){const el=event.target;if(!el.matches('[data-digit]'))return;const i=Number(el.dataset.digit);if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();doc.getElementById(`code-${i+(event.key==='ArrowLeft'?-1:1)}`)?.focus();}else if(event.key==='Backspace'&&!el.value&&i>0){event.preventDefault();const prev=doc.getElementById(`code-${i-1}`);prev.value='';prev.dispatchEvent(new win.Event('input',{bubbles:true}));prev.focus();}}
+ function keydown(event){const el=event.target;if(!el.matches('[data-digit]'))return;const i=Number(el.dataset.digit);if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();doc.getElementById(`code-${i+(event.key==='ArrowLeft'?-1:1)}`)?.focus();}else if(event.key==='Backspace'&&!el.value&&i>0){event.preventDefault();const prev=doc.getElementById(`code-${i-1}`);prev.value='';prev.dispatchEvent(new win.Event('input',{bubbles:true}));/* input re-renders the row: focus the new cell */doc.getElementById(`code-${i-1}`)?.focus();}}
  function submit(event){if(event.target.id!=='code-form')return;event.preventDefault();const r=record();r.checked=true;notice=!E.validCode(puzzle(),r.draft)||r.assignment.includes(null)?'incomplete':'';mark();save();render();}
  function change(event){if(event.target.id!=='language')return;lang=LANGUAGES.includes(event.target.value)?event.target.value:'en';const url=new URL(win.location.href);url.searchParams.set('lang',lang);win.history.replaceState(null,'',url);save();render();}
+ const unlisten=sync.listen(win,progress,changed=>{if(changed.has(game+'/'+round)){side=null;selectedFeedback=null;notice='';}render();});
  const handlers={click,input,paste,keydown,submit,change};for(const [event,handler]of Object.entries(handlers))doc.addEventListener(event,handler);win.addEventListener('hashchange',route);win.addEventListener('popstate',route);route();
- return {getState:()=>({game,round,lang,progress,side,selectedFeedback}),destroy(){tutorial.destroy();for(const [event,handler]of Object.entries(handlers))doc.removeEventListener(event,handler);win.removeEventListener('hashchange',route);win.removeEventListener('popstate',route);}};
+ return {getState:()=>({game,round,lang,progress,side,selectedFeedback}),destroy(){unlisten();tutorial.destroy();for(const [event,handler]of Object.entries(handlers))doc.removeEventListener(event,handler);win.removeEventListener('hashchange',route);win.removeEventListener('popstate',route);}};
 }
 if(typeof document!=='undefined'&&document.querySelector('#play'))createApp(document);

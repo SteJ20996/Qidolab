@@ -1,8 +1,9 @@
 import {syncLanguageURL} from '../language-url.mjs';
-import {createTutorial} from '../tutorial.mjs?v=2';
+import {createTutorial} from '../tutorial.mjs?v=4';
 import {PATCH,BORROW} from './puzzles.mjs';
 import {patchState,solvePatch,opText,initialBorrow,borrowStep,replayBorrow,borrowWon,solveBorrow} from './engine.mjs';
 import {LANGUAGES,t as translate} from './copy.mjs';
+import {createProgressSync} from '../progress-sync.mjs';
 const KEY='qidolab-two-experiments-v1';
 export function createApp(doc=document){
  const tutorial=createTutorial(doc);
@@ -13,7 +14,8 @@ export function createApp(doc=document){
  try{language=win.localStorage.getItem('quidence-locale-v1')||'en';raw=JSON.parse(win.localStorage.getItem(KEY)||'{}');}catch{storageFailed=true;}
  const requested=new URL(win.location.href).searchParams.get('lang');if(LANGUAGES.includes(requested))language=requested;
  if(!LANGUAGES.includes(language))language='en';
- const progress={patch:PATCH.map((p,i)=>restore(p,raw?.patch?.[i],'patch')),borrow:BORROW.map((p,i)=>restore(p,raw?.borrow?.[i],'borrow'))};
+ const load=data=>({patch:PATCH.map((p,i)=>restore(p,data?.patch?.[i],'patch')),borrow:BORROW.map((p,i)=>restore(p,data?.borrow?.[i],'borrow'))});
+ const progress=load(raw),sync=createProgressSync(()=>win.localStorage,KEY,load,['solved','helped','assisted']);sync.remember(progress,progress);
  function restore(p,data,kind){const r=blank();if(!data||typeof data!=='object')return r;
   r.assisted=data.assisted===true;r.solved=data.solved===true;r.helped=data.helped===true;
   if(kind==='borrow')r.moves=replayBorrow(p,Array.isArray(data.moves)?data.moves.slice(0,p.cards.length+2):[]).moves;
@@ -24,7 +26,7 @@ export function createApp(doc=document){
  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const puzzle=()=>game==='patch'?PATCH[index]:BORROW[index],record=()=>progress[game][index];
  const actionLabel=(p,a)=>a.type==='card'?opText(p.cards[a.index]):t(a.type==='borrow'?'borrowAction':'returnAction',{n:p.loan});
- function save(){try{win.localStorage.setItem(KEY,JSON.stringify(progress));win.localStorage.setItem('quidence-locale-v1',language);storageFailed=false;}catch{storageFailed=true;}}
+ function save(){try{sync.write(progress);win.localStorage.setItem('quidence-locale-v1',language);storageFailed=false;}catch{storageFailed=true;}}
  function markSolved(won){const r=record();if(won&&!r.solved){r.solved=true;r.helped=r.assisted;}}
  function route(){const parts=win.location.hash.slice(1).split('/');game=parts[0]==='borrow'?'borrow':'patch';index=/^[1-6]$/.test(parts[1])?Number(parts[1])-1:0;notice='';hint=false;answer=false;render();}
  function navigate(){win.history.pushState(null,'',`#${game}/${index+1}`);notice='';hint=false;answer=false;render();save();}
@@ -70,7 +72,8 @@ export function createApp(doc=document){
   save();render();
  }
  function change(event){if(event.target.id!=='language')return;language=LANGUAGES.includes(event.target.value)?event.target.value:'en';const url=new URL(win.location.href);url.searchParams.set('lang',language);win.history.replaceState(null,'',url);save();render();}
+ const unlisten=sync.listen(win,progress,changed=>{if(changed.has(game+'/'+index))notice='';render();});
  doc.addEventListener('click',click);doc.addEventListener('change',change);win.addEventListener('hashchange',route);route();
- return {destroy(){tutorial.destroy();doc.removeEventListener('click',click);doc.removeEventListener('change',change);win.removeEventListener('hashchange',route);},getState:()=>({game,index,language,progress}),render};
+ return {destroy(){unlisten();tutorial.destroy();doc.removeEventListener('click',click);doc.removeEventListener('change',change);win.removeEventListener('hashchange',route);},getState:()=>({game,index,language,progress}),render};
 }
 if(typeof document!=='undefined'&&document.querySelector('#play'))createApp(document);

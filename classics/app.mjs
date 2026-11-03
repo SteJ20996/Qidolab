@@ -17,9 +17,12 @@ const t=(key,parts)=>format(copy[key],parts),html=(str)=>String(str).replace(/[&
 const say=(key,parts={},route=null)=>{feedback={key,parts,route};};
 const feedbackText=()=>feedback?t(feedback.key,feedback.parts)+(feedback.route?' '+feedback.route.map((den,i)=>t('foxRoute',{day:i+1,den})).join(' · '):''):'';
 function setLocale(next){if(!languages.includes(next))return;locale=next;copy=COPY[locale];document.documentElement.lang=locale;$('#language').value=locale;syncLanguageURL(document,locale);document.defaultView.dispatchEvent(new document.defaultView.Event('languagechange'));document.querySelectorAll('[data-copy]').forEach(el=>{el.textContent=copy[el.dataset.copy];});document.querySelectorAll('[data-copy-aria]').forEach(el=>{el.setAttribute('aria-label',copy[el.dataset.copyAria]);});render();}
-function mark(){completed.add(game);write('qidolab-classics-completed',JSON.stringify([...completed]));document.querySelectorAll('[data-game]').forEach(el=>el.querySelector('.completed').textContent=completed.has(el.dataset.game)?'✓':'');}
+// Other tabs may have added entries since this one loaded; keep theirs as well.
+const keep=(key,set)=>{for(const item of readList(key))set.add(item);write(key,JSON.stringify(games.filter(item=>set.has(item))));};
+const showCompleted=()=>document.querySelectorAll('[data-game]').forEach(el=>el.querySelector('.completed').textContent=completed.has(el.dataset.game)?'✓':'');
+function mark(){completed.add(game);keep('qidolab-classics-completed',completed);showCompleted();}
 function changeGame(next){if(!games.includes(next))return;game=next;feedback=null;guideStep=0;guideOpen=!seen.has(game);if(location.hash!=='#'+game)history.replaceState(null,'','#'+game);render();}
-function finishGuide(){guideOpen=false;seen.add(game);write('qidolab-classics-guides',JSON.stringify([...seen]));render();}
+function finishGuide(){guideOpen=false;seen.add(game);keep('qidolab-classics-guides',seen);render();}
 function render(){document.querySelectorAll('.game-tabs a').forEach(el=>{el.toggleAttribute('aria-current',el.dataset.game===game);el.querySelector('.completed').textContent=completed.has(el.dataset.game)?'✓':'';});renderGuide();renderPlay();}
 function demoArt(){const step=guideStep;return {
  fox:['<div class="demo-den">①　②　🦊　④　⑤</div>','<div class="demo-den">①　🦊 ↔ ③　④　⑤</div>','<div class="demo-den">🔎① → 🔎② → 🔎③</div>'],
@@ -42,6 +45,7 @@ function queensUI(){const clashes=queenConflicts(queens),count=queens.filter(c=>
 $('#language').addEventListener('change',e=>setLocale(e.target.value));
 document.querySelector('.game-tabs').addEventListener('click',e=>{const link=e.target.closest('a[data-game]');if(link){e.preventDefault();changeGame(link.dataset.game);}});
 addEventListener('hashchange',()=>changeGame(location.hash.slice(1)));
+addEventListener('storage',event=>{if(event.key===null||event.key==='qidolab-classics-completed'){for(const item of readList('qidolab-classics-completed'))completed.add(item);showCompleted();}if(event.key===null||event.key==='qidolab-classics-guides')for(const item of readList('qidolab-classics-guides'))seen.add(item);});
 document.addEventListener('click',e=>{const el=e.target.closest('button[data-action]');if(!el)return;const action=el.dataset.action,value=el.dataset.value;
  if(action==='replay'){guideStep=0;guideOpen=true;renderGuide();return;}
  if(action==='skip'){finishGuide();return;}
