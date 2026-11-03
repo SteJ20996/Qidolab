@@ -8,10 +8,23 @@ const dom = new JSDOM(readFileSync(new URL('../classics/index.html', import.meta
 const w = dom.window, d = w.document;
 for (const key of ['document', 'location', 'localStorage', 'history', 'MutationObserver']) globalThis[key] = w[key];
 globalThis.addEventListener = w.addEventListener.bind(w);
+await import('../focus-keeper.mjs');
 await import('../classics/app.mjs');
 const tick = () => new Promise(resolve => setTimeout(resolve));
 const list = key => JSON.parse(w.localStorage.getItem(key));
 d.querySelector('[data-action=skip]').click();
+
+test('keyboard focus stays on the classic control that was just used', async () => {
+  const press = async selector => { const el = d.querySelector(selector); el.focus(); el.click(); await tick(); };
+  await press('[data-action=peg][data-value="0"]');
+  assert.equal(d.activeElement.dataset.action, 'peg');
+  assert.equal(d.activeElement.dataset.value, '0');
+  assert.equal(d.activeElement.getAttribute('aria-pressed'), 'true');
+  await press('[data-action=peg][data-value="2"]');
+  assert.equal(d.activeElement.dataset.value, '2', 'the move keeps focus on the destination peg');
+  await press('[data-action=hint]');
+  assert.equal(d.activeElement.dataset.action, 'hint');
+});
 
 test('a stale tab keeps puzzles another tab completed, and shows new ones live', async () => {
   w.localStorage.setItem('qidolab-classics-completed', '["queens"]');
