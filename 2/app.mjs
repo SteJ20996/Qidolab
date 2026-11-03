@@ -1,7 +1,8 @@
 import {syncLanguageURL} from '../language-url.mjs';
-import {createTutorial} from '../tutorial.mjs?v=2';
+import {createTutorial} from '../tutorial.mjs?v=4';
 import {ROUNDS24,CODES,OPS,SYMBOL,initialCards,replay24,combine,won24,solve24,valueText,calculate,scoreCode,validGuess,candidateCodes,filterCandidates,fresh24,freshCode,restoreProgress,generate24,generateCode} from './engine.mjs';
 import {LANGUAGES,translate} from './copy.mjs';
+import {createProgressSync} from '../progress-sync.mjs';
 
 export function createApp(doc=document) {
   const tutorial=createTutorial(doc);
@@ -12,12 +13,13 @@ export function createApp(doc=document) {
   const requested=new URL(win.location.href).searchParams.get('lang');if(LANGUAGES.includes(requested))language=requested;
   if(!LANGUAGES.includes(language))language='en';
   const progress=restoreProgress(raw),previous={};
+  const sync=createProgressSync(()=>win.localStorage,storageKey,restoreProgress,['solved','usedHint','revealed']);sync.remember(progress,progress);
   let game='twentyfour',mode='free',round=0,length=4,selected=[],hint=false,answer=false,notice=null;
   const t=(k,p)=>translate(k,language,p), esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const freeKey=()=>game==='twentyfour'?'twentyfour':`code${length}`;
   function ensureFree(){const key=freeKey();if(!progress.free[key])progress.free[key]={puzzle:game==='twentyfour'?generate24():generateCode(length),round:game==='twentyfour'?fresh24():freshCode()};}
   function current(){if(mode==='free'){ensureFree();return progress.free[freeKey()];}return {puzzle:game==='twentyfour'?ROUNDS24[round]:CODES[round],round:progress[game][round]};}
-  function save(){try{win.localStorage.setItem(storageKey,JSON.stringify(progress));storageFailed=false;}catch{storageFailed=true;}showStorage();}
+  function save(){try{sync.write(progress);storageFailed=false;}catch{storageFailed=true;}showStorage();}
   function showStorage(){const el=$('#save-error');el.textContent=t('storageError');el.hidden=!storageFailed;}
   function clearTransient(){selected=[];hint=false;answer=false;notice=null;}
   function parseRoute(){const parts=win.location.hash.slice(1).split('/');game=parts[0]==='code'?'code':'twentyfour';mode=/^(10|[1-9])$/.test(parts[1])?'starter':'free';round=mode==='starter'?Number(parts[1])-1:0;length=parts[2]==='5'?5:4;clearTransient();render();}
@@ -90,7 +92,8 @@ export function createApp(doc=document) {
   function submit(event){if(event.target.id!=='code-form')return;event.preventDefault();const {puzzle,round:r}=current();if(r.guesses.includes(puzzle))return;captureDraft();const guess=r.draft;notice=guess.length!==puzzle.length||!/^[0-9]+$/.test(guess)?'incomplete':!validGuess(guess,puzzle.length)?'repeated':r.guesses.includes(guess)?'duplicate':r.guesses.length>=1000?'limit':null;if(!notice){r.guesses.push(guess);if(guess===puzzle)r.solved=true;else r.draft='';hint=false;}save();render();if(!r.guesses.includes(puzzle))$('#digit-0')?.focus({preventScroll:true});}
   function change(event){if(event.target.id!=='language')return;language=LANGUAGES.includes(event.target.value)?event.target.value:'en';try{win.localStorage.setItem('quidence-locale-v1',language);}catch{}render();}
   doc.addEventListener('click',click);doc.addEventListener('input',input);doc.addEventListener('paste',paste);doc.addEventListener('keydown',keydown);doc.addEventListener('submit',submit);doc.addEventListener('change',change);win.addEventListener('popstate',parseRoute);win.addEventListener('hashchange',parseRoute);
+  const unlisten=sync.listen(win,progress,changed=>{if(changed.has(mode==='free'?'free/'+freeKey():game+'/'+round))clearTransient();render();});
   parseRoute();save();
-  return {destroy(){tutorial.destroy();doc.removeEventListener('click',click);doc.removeEventListener('input',input);doc.removeEventListener('paste',paste);doc.removeEventListener('keydown',keydown);doc.removeEventListener('submit',submit);doc.removeEventListener('change',change);win.removeEventListener('popstate',parseRoute);win.removeEventListener('hashchange',parseRoute);}};
+  return {destroy(){unlisten();tutorial.destroy();doc.removeEventListener('click',click);doc.removeEventListener('input',input);doc.removeEventListener('paste',paste);doc.removeEventListener('keydown',keydown);doc.removeEventListener('submit',submit);doc.removeEventListener('change',change);win.removeEventListener('popstate',parseRoute);win.removeEventListener('hashchange',parseRoute);}};
 }
 if(typeof document!=='undefined'&&document.getElementById('play'))createApp();
