@@ -12,6 +12,27 @@ The root package.json declares the following dependency as of 2026-10-18:
 
 The license shipped with the actual installed version controls. Transitive dependencies, browser binaries, and other tooling have their own terms. Preserve the license texts, copyright notices, and any required NOTICE files when redistributing their materials; these links do not replace those obligations.
 
+## Los Angeles sand table (`la-sandbox/`)
+
+Bundled libraries (license texts are kept beside the files in `la-sandbox/vendor/`):
+
+| Component | Version | License |
+| --- | --- | --- |
+| three.js | r170 | [MIT](la-sandbox/vendor/three.LICENSE) |
+| earcut | 3.2.4 | [ISC](la-sandbox/vendor/earcut.LICENSE) |
+
+`scripts/la-sandbox/node/tinw.mjs` loads [delatin](https://github.com/mapbox/delatin) (ISC) at build time only; it is not redistributed here.
+
+Generated data in `la-sandbox/data/` is derived from:
+
+| Data | Source | Terms |
+| --- | --- | --- |
+| Buildings, roads, water, land use, divisions | Overture Maps Foundation release 2026-10-21.0, which includes data © OpenStreetMap contributors | ODbL 1.0 or CDLA-Permissive 2.0, depending on the layer |
+| Elevation | Mapzen / AWS Terrain Tiles (USGS 3DEP within the United States) | Public domain for the USGS portion; see the Terrain Tiles attribution list for others |
+| Aerial imagery | USGS The National Map, USGSImageryOnly (NAIP) | U.S. public domain |
+
+Files derived from ODbL sources remain under the ODbL. The page shows the required attribution in its lower-right corner and in its "資料來源與限制" dialog; keep both when redistributing.
+
 ## Review boundary
 
 This is an initial dependency reference, not a complete third-party inventory or a clearance certificate. No existing third-party license or attribution is removed or overridden. Fonts, images, icons, copied snippets, and other assets must retain any applicable upstream terms; do not assume that absence of an attribution establishes ownership.

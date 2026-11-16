@@ -117,6 +117,16 @@ Run `npm ci --ignore-scripts` and `npm test` for the original and v2 checks. Ser
 
 See [the corrected review implementation](docs/external-review-2026-10-14.md) for scope and remaining conditions. Public collections have shareable language URLs, the homepage has an English fallback before JavaScript, Traditional copy loads on demand, and all game entries link to [privacy and local progress](privacy/). Run `npm run build:metadata` after metadata changes and `npm run build:headers` after changing an inline script/importmap, then `npm test`.
 
+## Los Angeles digital sand table (`/la-sandbox/`)
+
+A standalone WebGL page: a 128 × 92 km 3D model of greater Los Angeles with real terrain, about 3.5 million buildings, roads, a 24-hour day/night slider, clickable landmarks and cities, and a first-person walking mode. The interface is in Traditional Chinese. It shares nothing with the puzzle pages except the host: it has its own script and style files, loads no inline script (so the site CSP needs no new hash), is marked `noindex`, and is not linked from the puzzle navigation or the sitemap.
+
+- App and notes: [`la-sandbox/README.md`](la-sandbox/README.md)
+- Rebuilding the data from Overture Maps, USGS elevation and NAIP imagery: [`scripts/la-sandbox/README.md`](scripts/la-sandbox/README.md)
+- Checks: `tests/la-sandbox.test.mjs` (page hygiene, data format, solar maths), run by `npm test`
+
+`la-sandbox/data/` adds about 49 MB of generated binary data to the repository. The largest single file is under 6 MB, well inside the 25 MiB per-asset limit of Workers static assets.
+
 ## Licensing and rights / 版权与授权
 
 This project is not offered under an open-source license. See [LICENSE](LICENSE) for the scoped proprietary notice covering implementation code and brand artwork only to the extent owned by Yizhen Jia. Ordinary use of the official website remains permitted as described there.

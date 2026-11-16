@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>洛杉磯數位沙盤</title>
+<meta name="description" content="可旋轉、縮放、平移的洛杉磯大都會 3D 數位沙盤：真實地形與建築、24 小時日夜變化、地標資訊與第一人稱漫遊。">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+<canvas id="scene" aria-label="洛杉磯 3D 沙盤" tabindex="0"></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<header class="brand" id="brand">
+  <button class="icon-btn" id="btn-menu" type="button" aria-label="開啟地標與城市清單" aria-expanded="false" aria-controls="drawer">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+  </button>
+  <div class="brand-text">
+    <h1>洛杉磯數位沙盤</h1>
+    <p class="brand-sub"><span id="place-name">洛杉磯盆地</span><span class="sep">·</span><span class="mono" id="coords">34.050°N 118.250°W</span></p>
+  </div>
+</header>
+
+<aside class="drawer" id="drawer" hidden aria-label="地標與城市">
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-landmarks" aria-selected="true" aria-controls="panel-landmarks" type="button">地標</button>
+    <button role="tab" id="tab-cities" aria-selected="false" aria-controls="panel-cities" type="button">城市</button>
+    <button role="tab" id="tab-layers" aria-selected="false" aria-controls="panel-layers" type="button">顯示</button>
+  </div>
+  <section role="tabpanel" id="panel-landmarks" aria-labelledby="tab-landmarks">
+    <label class="search"><span class="visually-hidden">搜尋地標</span><input type="search" id="search-landmarks" placeholder="搜尋地標，例如「天文台」" autocomplete="off"></label>
+    <div class="chips" id="cat-chips"></div>
+    <ul class="list" id="list-landmarks"></ul>
+  </section>
+  <section role="tabpanel" id="panel-cities" aria-labelledby="tab-cities" hidden>
+    <label class="search"><span class="visually-hidden">搜尋城市</span><input type="search" id="search-cities" placeholder="搜尋城市，例如「帕薩迪納」" autocomplete="off"></label>
+    <p class="hint" id="cities-hint"></p>
+    <ul class="list" id="list-cities"></ul>
+  </section>
+  <section role="tabpanel" id="panel-layers" aria-labelledby="tab-layers" hidden>
+    <fieldset class="group"><legend>標註</legend>
+      <label class="switch"><input type="checkbox" id="lyr-landmarks" checked><span>地標</span></label>
+      <label class="switch"><input type="checkbox" id="lyr-cities" checked><span>城市與街區名稱</span></label>
+      <label class="switch"><input type="checkbox" id="lyr-borders" checked><span>城市邊界</span></label>
+      <label class="switch"><input type="checkbox" id="lyr-nature" checked><span>山峰與海灘</span></label>
+    </fieldset>
+    <fieldset class="group"><legend>場景</legend>
+      <label class="switch"><input type="checkbox" id="lyr-traffic" checked><span>車流</span></label>
+      <label class="switch"><input type="checkbox" id="lyr-shadows" checked><span>陰影</span></label>
+      <label class="switch"><input type="checkbox" id="lyr-clouds" checked><span>高雲</span></label>
+      <label class="range"><span>霧霾</span><input type="range" id="lyr-haze" min="0" max="3" step="0.05" value="1"></label>
+    </fieldset>
+    <fieldset class="group"><legend>日期與畫質</legend>
+      <label class="field"><span>日期</span><input type="date" id="date-input"></label>
+      <div class="seg" role="group" aria-label="季節快選">
+        <button type="button" data-season="3-20">春分</button><button type="button" data-season="6-21">夏至</button><button type="button" data-season="9-22">秋分</button><button type="button" data-season="12-21">冬至</button>
+      </div>
+      <div class="seg" role="group" aria-label="畫質" id="quality-seg">
+        <button type="button" data-q="low">省電</button><button type="button" data-q="medium">均衡</button><button type="button" data-q="high">精細</button>
+      </div>
+      <p class="hint">變更畫質會重新載入頁面。</p>
+    </fieldset>
+    <button class="text-btn" id="btn-about" type="button">資料來源與限制</button>
+  </section>
+</aside>
+
+<nav class="tools" aria-label="視角控制">
+  <button class="icon-btn compass" id="btn-compass" type="button" aria-label="轉回正北">
+    <svg viewBox="0 0 24 24" aria-hidden="true" id="compass-needle"><path class="n" d="M12 3l3.2 9H8.8z"/><path class="s" d="M12 21l-3.2-9h6.4z"/></svg>
+  </button>
+  <button class="icon-btn" id="btn-zoom-in" type="button" aria-label="拉近"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="icon-btn" id="btn-zoom-out" type="button" aria-label="拉遠"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+  <button class="icon-btn" id="btn-tilt" type="button" aria-label="切換俯視與斜視"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l9-5 9 5-9 5zM3 12l9-5 9 5"/></svg></button>
+  <button class="icon-btn" id="btn-rot-l" type="button" aria-label="向左旋轉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 1 3 6.2M4 12V7M4 12h5"/></svg></button>
+  <button class="icon-btn" id="btn-rot-r" type="button" aria-label="向右旋轉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 0-3 6.2M20 12V7M20 12h-5"/></svg></button>
+  <button class="icon-btn" id="btn-home" type="button" aria-label="回到全景"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v9h12v-9"/></svg></button>
+  <button class="icon-btn accent" id="btn-walk" type="button" aria-label="第一人稱漫遊" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><path d="M9 21l1.5-7L8 12V9l4-1 3 3 3 1M13 14l2 3v4"/></svg></button>
+</nav>
+
+<section class="card" id="card" hidden aria-live="polite">
+  <button class="icon-btn close" id="card-close" type="button" aria-label="關閉資訊卡"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <p class="eyebrow" id="card-cat"></p>
+  <h2 id="card-title"></h2>
+  <p class="card-en" id="card-en"></p>
+  <dl class="facts" id="card-facts"></dl>
+  <p class="card-desc" id="card-desc"></p>
+  <div class="card-actions">
+    <button class="btn" id="card-fly" type="button">飛到這裡</button>
+    <button class="btn primary" id="card-walk" type="button">在此漫遊</button>
+  </div>
+</section>
+
+<section class="dock" id="dock" aria-label="時間控制">
+  <button class="icon-btn play" id="btn-play" type="button" aria-label="播放時間流逝" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M8 5l11 7-11 7z"/></svg>
+  </button>
+  <div class="clock">
+    <output class="mono time" id="time-out" for="time">15:30</output>
+    <span class="phase" id="time-phase">午後</span>
+  </div>
+  <div class="track-wrap">
+    <div class="track" id="time-track"><span class="tick rise" id="tick-rise"></span><span class="tick set" id="tick-set"></span></div>
+    <input type="range" id="time" min="0" max="24" step="0.01" value="15.5" aria-label="一天中的時間">
+    <div class="scale mono" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+  </div>
+  <div class="sun mono" id="sun-info"><span id="sun-rise">日出 --:--</span><span id="sun-set">日落 --:--</span></div>
+</section>
+
+<div class="status mono" id="status" aria-live="off"></div>
+<p class="attrib">地圖資料 © OpenStreetMap 貢獻者 · Overture Maps · USGS</p>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<section class="walk-hud" id="walk-hud" hidden>
+  <div class="walk-top">
+    <span class="walk-place" id="walk-place"></span>
+    <span class="walk-street mono" id="walk-street"></span>
+  </div>
+  <div class="reticle" aria-hidden="true"></div>
+  <div class="joy" id="joy" aria-hidden="true"><span id="joy-knob"></span></div>
+  <div class="walk-bar">
+    <div class="seg" role="group" aria-label="移動速度" id="speed-seg">
+      <button type="button" data-speed="walk" aria-pressed="true">步行</button><button type="button" data-speed="run" aria-pressed="false">慢跑</button><button type="button" data-speed="drive" aria-pressed="false">行車</button>
+    </div>
+    <button class="btn" id="btn-fly" type="button" aria-pressed="false">飛行</button>
+    <button class="btn primary" id="btn-exit-walk" type="button">返回沙盤</button>
+  </div>
+  <p class="walk-help" id="walk-help">W A S D 移動 · 滑鼠環顧 · Shift 加速 · F 飛行 · Esc 離開</p>
+</section>
+
+<dialog id="about" aria-labelledby="about-title">
+  <form method="dialog"><button class="icon-btn close" type="submit" aria-label="關閉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
+  <h2 id="about-title">資料來源與限制</h2>
+  <div id="about-body"></div>
+</dialog>
+
+<div id="loader" role="status">
+  <div class="loader-inner">
+    <p class="loader-title">洛杉磯數位沙盤</p>
+    <p class="loader-sub mono">34.05°N · 118.25°W</p>
+    <div class="loader-track"><div id="loader-bar"></div></div>
+    <p id="loader-msg">準備中…</p>
+  </div>
+</div>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
