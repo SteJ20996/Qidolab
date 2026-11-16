@@ -82,15 +82,16 @@ export class Controls {
       this.locked = document.pointerLockElement === el;
       if (this.onLockChange) this.onLockChange(this.locked);
     });
+    // some embeds refuse pointer lock; drag-to-look keeps working and clicks pick directly
+    document.addEventListener('pointerlockerror', () => { this.lockFailed = true; });
     document.addEventListener('mousemove', (e) => {
       if (this.mode === 'walk' && this.locked) this._lookBy(e.movementX, e.movementY, 0.0022);
     });
   }
 
   requestLock() {
-    if (this.dom.requestPointerLock) {
-      try { const p = this.dom.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* optional */ }
-    }
+    if (!this.dom.requestPointerLock) { this.lockFailed = true; return; }
+    try { const p = this.dom.requestPointerLock(); if (p && p.catch) p.catch(() => { this.lockFailed = true; }); } catch (e) { this.lockFailed = true; }
   }
   releaseLock() { if (document.pointerLockElement === this.dom && document.exitPointerLock) document.exitPointerLock(); }
 

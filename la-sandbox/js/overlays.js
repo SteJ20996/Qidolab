@@ -98,8 +98,8 @@ export class Borders {
     this.group.add(this.sel);
   }
   // thin out as the camera closes in, where the lines would cut through streets
-  update(dist, show) {
-    const k = Math.min(1, Math.max(0, (dist - 2500) / 9000));
+  update(dist, show, night = 0) {
+    const k = Math.min(1, Math.max(0, (dist - 2500) / 9000)) * (1 - 0.55 * night);
     this.all.visible = show && k > 0.01; this.county.visible = show && k > 0.01;
     this.matAll.uniforms.uOpacity.value = 0.42 * k; this.matCounty.uniforms.uOpacity.value = 0.5 * k;
     if (this.sel) this.sel.visible = dist > 1500;

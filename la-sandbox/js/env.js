@@ -81,7 +81,7 @@ export class Environment {
     // lit windows: busy in the evening, sparse in the small hours
     const since = (hours - 18 + 24) % 24;            // hours after 18:00
     const late = smooth(1.5, 8.5, since);             // 19:30 -> 02:30
-    U.uWinLit.value = (lerp(0.42, 0.10, late) + 0.08 * smooth(10.5, 12.5, since)) * night;
+    U.uWinLit.value = (lerp(0.32, 0.08, late) + 0.07 * smooth(10.5, 12.5, since)) * night;
     // key light
     const sunW = smooth(-1.5, 1.0, sun.elev);
     if (sunW > 0.001) {

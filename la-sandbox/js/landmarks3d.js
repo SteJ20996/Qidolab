@@ -451,14 +451,14 @@ export class Landmarks3D {
         for (let k = p.vertStart[r0]; k < p.vertStart[r0 + 1]; k++) { x0 = Math.min(x0, p.verts[2 * k]); x1 = Math.max(x1, p.verts[2 * k]); z0 = Math.min(z0, p.verts[2 * k + 1]); z1 = Math.max(z1, p.verts[2 * k + 1]); }
         const cx = st.ox + (x0 + x1) / 2, cz = st.oz + (z0 + z1) / 2;
         const y = (p.ground ? p.ground[best] : this.ground(cx, cz)) + p.h[best];
-        const b = new Builder(), glass = [0.20, 0.30, 0.38, 0.5];
+        const b = new Builder(), glass = [0.20, 0.30, 0.38, 0.1];
         const hx = (x1 - x0) / 2 * 0.72, hz = (z1 - z0) / 2 * 0.72;
         // sail: a wedge rising to one side
         b.quad([-hx, y, hz], [hx, y, hz], [hx, y + 12, hz], [-hx, y + 38, hz], glass);
         b.quad([hx, y, -hz], [-hx, y, -hz], [-hx, y + 38, -hz], [hx, y + 12, -hz], glass);
         b.quad([-hx, y, -hz], [-hx, y, hz], [-hx, y + 38, hz], [-hx, y + 38, -hz], glass);
         b.quad([hx, y, hz], [hx, y, -hz], [hx, y + 12, -hz], [hx, y + 12, hz], glass);
-        b.quad([-hx, y + 38, hz], [hx, y + 12, hz], [hx, y + 12, -hz], [-hx, y + 38, -hz], [0.62, 0.66, 0.70, 0.35]);
+        b.quad([-hx, y + 38, hz], [hx, y + 12, hz], [hx, y + 12, -hz], [-hx, y + 38, -hz], [0.62, 0.66, 0.70, 0.08]);
         b.lathe(-hx * 0.55, 0, [[1.6, y + 30], [0.9, y + 60], [0.25, y + 87]], 8, [0.80, 0.82, 0.86, 1.2]);
         this.add(b, [cx, 0, cz], this.matWhiteGlow);
         return;

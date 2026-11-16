@@ -368,8 +368,14 @@ export class UI {
   // ------------------------------------------------------------------ picking
   pick(cx, cy) {
     const { controls, terrain, city, camera } = this.app;
+    if (controls.mode === 'walk' && !this.touch) {
+      if (controls.locked) {
+        // mouse is captured: pick whatever sits under the reticle
+        const r = $('scene').getBoundingClientRect();
+        cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+      } else if (!controls.lockFailed) { controls.requestLock(); return; }
+    }
     if (cx == null) return;
-    if (controls.mode === 'walk' && !this.touch && !controls.locked) controls.requestLock();
     const { o, d } = controls.rayFromScreen(cx, cy, new THREE.Vector3(), new THREE.Vector3());
     const tGround = terrain.raycast(o, d);
     if (this.placing) {
@@ -493,7 +499,7 @@ export class UI {
     const { controls, camera, state, city, terrain } = this.app;
     const cv = $('scene'), w = cv.clientWidth, h = cv.clientHeight;
     this.borders.setSize(w, h);
-    this.borders.update(controls.mode === 'walk' ? 0 : controls.dist, this.show.borders);
+    this.borders.update(controls.mode === 'walk' ? 0 : controls.dist, this.show.borders, this.app.env.night);
     this.labels.update(camera, w, h, (it, cp) => this._labelTest(it, cp));
     $('compass-needle').style.transform = `rotate(${(-controls.heading()).toFixed(1)}deg)`;
     this.statusT -= dt;

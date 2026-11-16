@@ -169,10 +169,10 @@ void main() {
     float lit = step(r, p);
     float tone = hash12(cell.yx + seed * 7.0);
     vec3 lc = mix(vec3(1.0, 0.74, 0.44), vec3(0.86, 0.93, 1.0), step(0.55, tone) * (cls > 2.5 ? 1.0 : 0.25));
-    // far away, keep the patchwork of lit and dark offices instead of a uniform glow
-    float patchLit = smoothstep(1.0 - p - 0.12, 1.0 - p + 0.18, vnoise(vec2(u / 7.0, v / (flh * 1.6)) + seed * 37.0));
-    float amt = mix(lit, patchLit * 0.7, lod);
-    col += lc * glass * amt * (1.05 - 0.35 * lod) * uNight;
+    // once windows are sub-pixel, settle to a dim, gently uneven glow rather than a hard pattern
+    float uneven = 0.35 + 0.9 * vnoise(vec2(u / 11.0, v / (flh * 2.5)) + seed * 37.0);
+    float amt = mix(lit, p * 0.55 * uneven, lod);
+    col += lc * glass * amt * (0.72 - 0.22 * lod) * uNight;
     col += signC * (0.5 + 1.1 * uNight) * (1.0 - lod * 0.6);
     // lamps wash the street-level walls
     col += wallC * vec3(1.0, 0.62, 0.3) * 0.035 * uNight * (1.0 - smoothstep(0.0, 8.0, v)) * (1.0 - glass);
