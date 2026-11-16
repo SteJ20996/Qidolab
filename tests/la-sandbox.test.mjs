@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { JSDOM } from 'jsdom';
-import { parseBundle } from '../la-sandbox/js/data.js';
+import { parseBundle, fromBase64 } from '../la-sandbox/js/data.js';
 import { indexTiles, decodeSimple, decodePolys, decodeRoads, decodeDecals } from '../la-sandbox/js/packs.js';
 import { GEO, lonLatToXZ, xzToLonLat } from '../la-sandbox/js/config.js';
 import { sunState, sunTimes, isDST, moonState } from '../la-sandbox/js/astro.js';
@@ -67,6 +67,18 @@ test('manifest lists exactly the packs on disk and every asset fits the host lim
   for (let sx = 0; sx < 8; sx++) for (let sz = 0; sz < 5; sz++) assert.ok(existsSync(new URL(`data/ground/c_${sx}_${sz}.webp`, root)));
   const walk = (u) => readdirSync(u, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(new URL(e.name + '/', u)) : [statSync(new URL(e.name, u)).size]);
   assert.ok(Math.max(...walk(new URL('data/', root))) < 25 * 1024 * 1024, 'Cloudflare static assets are capped at 25 MiB per file');
+});
+
+test('base64 bundle transport decodes to the same bytes', () => {
+  const raw = read('data/world.bin');
+  const text = Buffer.from(raw.toString('base64').replace(/(.{76})/g, '$1\n') + '\n', 'ascii');
+  const back = fromBase64(new Uint8Array(text));
+  assert.equal(back.length, raw.length);
+  assert.ok(Buffer.from(back).equals(raw));
+  for (const n of [0, 1, 2, 3, 4, 5]) {
+    const b = Buffer.from(Array.from({ length: n }, (_, i) => (i * 37 + 11) & 255));
+    assert.ok(Buffer.from(fromBase64(new Uint8Array(Buffer.from(b.toString('base64'), 'ascii')))).equals(b), String(n));
+  }
 });
 
 test('terrain bundle: 40 sections tile the region and indices stay in range', () => {

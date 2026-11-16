@@ -11,6 +11,32 @@ export function dataUrl(path) {
   return new URL(path, DATA_ROOT).href;
 }
 
+// Some hosts serve no application/octet-stream. A page can then ship each bundle as base64 text
+// ("terrain.bin.txt") and say so with <meta name="la-bundle-format" content="base64">.
+const TEXT_BUNDLES = typeof document !== 'undefined' && !!document.querySelector('meta[name="la-bundle-format"][content="base64"]');
+
+const B64 = (() => {
+  const t = new Int8Array(128).fill(-1);
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  for (let i = 0; i < 64; i++) t[abc.charCodeAt(i)] = i;
+  return t;
+})();
+
+// Decode base64 held as ASCII bytes (whitespace and padding tolerated) without building a string.
+export function fromBase64(a) {
+  let n = a.length;
+  while (n > 0 && (a[n - 1] === 61 || a[n - 1] === 10 || a[n - 1] === 13 || a[n - 1] === 32)) n--;
+  const out = new Uint8Array(Math.floor((n * 3) / 4));
+  let o = 0, acc = 0, bits = 0;
+  for (let i = 0; i < n; i++) {
+    const v = a[i] < 128 ? B64[a[i]] : -1;
+    if (v < 0) continue;
+    acc = (acc << 6) | v; bits += 6;
+    if (bits >= 8) { bits -= 8; out[o++] = (acc >> bits) & 255; }
+  }
+  return o === out.length ? out : out.subarray(0, o);
+}
+
 async function gunzip(bytes) {
   if (typeof DecompressionStream === 'undefined') {
     throw new Error('此瀏覽器不支援 DecompressionStream，請改用較新的 Chrome、Edge、Firefox 或 Safari。');
@@ -68,7 +94,8 @@ export function parseBundle(raw) {
 }
 
 export async function loadBundle(path, onProgress) {
-  let bytes = await fetchBytes(dataUrl(path), onProgress);
+  let bytes = await fetchBytes(dataUrl(TEXT_BUNDLES ? path + '.txt' : path), onProgress);
+  if (TEXT_BUNDLES) bytes = fromBase64(bytes);
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await gunzip(bytes);
   return parseBundle(bytes);
 }
