@@ -58,6 +58,7 @@ function pickPolys(p, cx, cz, o, d, best, terrain) {
   const ox = o.x - cx, oz = o.z - cz;
   const dl2 = d.x * d.x + d.z * d.z;
   for (let b = 0; b < p.n; b++) {
+    if (p.skip && p.skip[b]) continue;
     const mx = bc[3 * b] - ox, mz = bc[3 * b + 1] - oz, rad = bc[3 * b + 2];
     // distance from the building centre to the ray in plan
     let tc = dl2 > 1e-9 ? (mx * d.x + mz * d.z) / dl2 : 0;
@@ -121,7 +122,12 @@ export function pickBuilding(city, terrain, o, d, maxT) {
     if (rayBox(o.x, o.y, o.z, d.x, d.y, d.z, st.ox - 1400, -50, st.oz - 1400, st.ox + 1400, 900, st.oz + 1400, best.t) < 0) continue;
     pickPolys(st.data, st.ox, st.oz, o, d, best, terrain);
   }
+  if (city.zones) city.zones.pick(o, d, best);
   if (!best.kind) return null;
+  if (best.kind === 'detail') {
+    const h = best.house;
+    return { t: best.t, kind: 'detail', name: h.a || '未編址建築', house: h, x: h.c[0], z: h.c[1], height: h.ridge, area: h.area, cls: 1, ground: h.pad };
+  }
   if (best.kind === 'poly') {
     const p = best.data, b = best.index;
     // walk back to the first part of a multi-part building for its name
@@ -136,6 +142,7 @@ export function pickBuilding(city, terrain, o, d, maxT) {
 
 // Is the walker's position inside a building footprint? Used for first-person collision.
 export function insideBuilding(city, terrain, x, z, pad = 0.6) {
+  if (city.zones && city.zones.houseAt(x, z, pad)) return true;
   const tx = Math.floor((x - city.xmin) / 2000), tz = Math.floor((z - city.zmin) / 2000);
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
     const t = city.tiles.get((tx + dx) + ',' + (tz + dz));
@@ -155,7 +162,7 @@ export function insideBuilding(city, terrain, x, z, pad = 0.6) {
     if (p && t.L.blocks) {
       const bc = bounds(p), px = x - t.cx, pz = z - t.cz;
       for (let b = 0; b < p.n; b++) {
-        if (p.base[b] > 2.5) continue;
+        if (p.base[b] > 2.5 || (p.skip && p.skip[b])) continue;
         const ex = bc[3 * b] - px, ez = bc[3 * b + 1] - pz, rad = bc[3 * b + 2] + pad;
         if (ex * ex + ez * ez > rad * rad) continue;
         if (inRings(p, b, px, pz)) return true;

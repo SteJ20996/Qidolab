@@ -4,7 +4,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import earcut from '../vendor/earcut.js';
 import { COMMON } from './glsl.js';
-import { decodeRoads, decodeDecals, decodeTrees, decodeSimple } from './packs.js';
+import { decodeRoads, decodeDecals, decodeTrees } from './packs.js';
 
 function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
 function disposeInst(geo, shared) { for (const k of shared) geo.deleteAttribute(k); geo.setIndex(null); geo.dispose(); }
@@ -97,7 +97,8 @@ void main() {
   if (kind > 1.5) leaf = mix(vec3(0.035, 0.085, 0.045), vec3(0.060, 0.120, 0.055), tint);
   if (kind < 0.5 && tint > 0.9) leaf = mix(leaf, vec3(0.30, 0.20, 0.52), uSeason);     // jacaranda bloom
   vec3 trunk = kind > 0.5 && kind < 1.5 ? vec3(0.30, 0.25, 0.20) : vec3(0.16, 0.12, 0.09);
-  vec3 alb = mix(trunk, leaf, vC.x) * (0.55 + 0.6 * vC.y);
+  float clump = vnoise(vWorld.xz * 1.9 + vWorld.y * 1.3) * 0.6 + vnoise(vWorld.xz * 6.5 - vWorld.y * 4.0) * 0.4;
+  vec3 alb = mix(trunk, leaf * (0.72 + 0.56 * clump), vC.x) * (0.55 + 0.6 * vC.y);
   float ndl = dot(n, uLightDir);
   float wrap = max((ndl + 0.45) / 1.45, 0.0);
   float sh = shadowAt(vWorld + n * 0.4, max(ndl, 0.0));
@@ -108,7 +109,8 @@ void main() {
 }
 `;
 
-function treeGeometry(palm) {
+// fine: a rounder, lumpier crown for trees that are seen from close by (detail zones)
+function treeGeometry(palm, fine = false) {
   const pos = [], nrm = [], col = [], idx = [];
   const tri = (a, b, c) => idx.push(a, b, c);
   if (!palm) {
@@ -124,14 +126,39 @@ function treeGeometry(palm) {
     const v = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]];
     const f = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
     const base = pos.length / 3;
-    v.forEach((p, i) => {
-      const l = Math.hypot(...p), nx = p[0] / l, ny = p[1] / l, nz = p[2] / l;
-      const lump = 0.86 + 0.28 * hash(i * 3.1 + 1.7);
-      pos.push(nx * lump, 0.68 + ny * 0.34 * lump, nz * lump);
-      nrm.push(nx, ny * 1.2, nz);
-      col.push(1, 0.6 + 0.4 * (ny * 0.5 + 0.5), 0.55 + 0.45 * (ny * 0.5 + 0.5));
-    });
-    for (const [a, b, c] of f) tri(base + a, base + b, base + c);
+    if (fine) {
+      // two rounds of subdivision, then boughs pushed out and hollows pulled in
+      let vs = v.map((p) => { const l = Math.hypot(...p); return [p[0] / l, p[1] / l, p[2] / l]; }), fs = f;
+      for (let r = 0; r < 2; r++) {
+        const mid = new Map(), nf = [];
+        const m = (a, b) => {
+          const k = a < b ? a * 4096 + b : b * 4096 + a;
+          if (!mid.has(k)) { const p = [vs[a][0] + vs[b][0], vs[a][1] + vs[b][1], vs[a][2] + vs[b][2]], l = Math.hypot(...p); vs.push([p[0] / l, p[1] / l, p[2] / l]); mid.set(k, vs.length - 1); }
+          return mid.get(k);
+        };
+        for (const [a, b, c] of fs) { const ab = m(a, b), bc = m(b, c), ca = m(c, a); nf.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]); }
+        fs = nf;
+      }
+      const lumpAt = (x, y, z) => 0.80 + 0.17 * (Math.sin(x * 4.3 + 1.1) * Math.sin(y * 5.1 + 0.4) * Math.sin(z * 4.7 + 2.3) + 1) + 0.09 * Math.sin(x * 9.1 + y * 7.3 - z * 8.2);
+      for (const [nx, ny, nz] of vs) {
+        const lump = lumpAt(nx, ny, nz);
+        // flatter underneath, as a grazed or pruned canopy is
+        const sy = ny < 0 ? 0.24 : 0.36;
+        pos.push(nx * lump, 0.66 + ny * sy * lump, nz * lump);
+        nrm.push(nx, ny * 1.2, nz);
+        col.push(1, 0.55 + 0.45 * (ny * 0.5 + 0.5), 0.42 + 0.58 * (ny * 0.5 + 0.5) * (0.75 + 0.25 * (lump - 0.8) / 0.34));
+      }
+      for (const [a, b, c] of fs) tri(base + a, base + b, base + c);
+    } else {
+      v.forEach((p, i) => {
+        const l = Math.hypot(...p), nx = p[0] / l, ny = p[1] / l, nz = p[2] / l;
+        const lump = 0.86 + 0.28 * hash(i * 3.1 + 1.7);
+        pos.push(nx * lump, 0.68 + ny * 0.34 * lump, nz * lump);
+        nrm.push(nx, ny * 1.2, nz);
+        col.push(1, 0.6 + 0.4 * (ny * 0.5 + 0.5), 0.55 + 0.45 * (ny * 0.5 + 0.5));
+      });
+      for (const [a, b, c] of f) tri(base + a, base + b, base + c);
+    }
   } else {
     // palm: slim trunk to full height, a drooping star of fronds on top
     const n = 5;
@@ -181,7 +208,7 @@ void main() {
   vec2 q = vD.yz;
   float dist = length(vWorld - cameraPosition);
   float alpha = 1.0 - smoothstep(uRange * 0.8, uRange, dist);
-  if (alpha < 0.01) discard;
+  if (alpha < 0.01 || inZone(vWorld.xz, 4.0)) discard;
   float px = fwidth(q.x) + fwidth(q.y);
   vec3 n = vec3(0.0, 1.0, 0.0);
   vec3 alb, emis = vec3(0.0);
@@ -254,7 +281,7 @@ export class Props {
     this.treeU = { ...env.uniforms, uRange: { value: q.tree }, uSeason: { value: 0 } };
     this.treeMat = new THREE.ShaderMaterial({ vertexShader: TREE_VERT, fragmentShader: TREE_FRAG, uniforms: this.treeU, side: THREE.DoubleSide });
     this.treeDepth = new THREE.ShaderMaterial({ vertexShader: TREE_VERT, fragmentShader: TREE_FRAG, uniforms: this.treeU, defines: { DEPTH_ONLY: 1 }, side: THREE.DoubleSide });
-    this.treeBase = [treeGeometry(false), treeGeometry(true)].map((g) => ({
+    this.treeBase = [treeGeometry(false), treeGeometry(true), treeGeometry(false, true)].map((g) => ({
       pos: new THREE.BufferAttribute(g.pos, 3), nrm: new THREE.BufferAttribute(g.nrm, 3), col: new THREE.BufferAttribute(g.col, 3), idx: new THREE.BufferAttribute(g.idx, 1),
     }));
     // decals
@@ -369,7 +396,9 @@ export class Props {
   // ---------------------------------------------------------------- trees
   buildTrees(t) {
     const T = this.terrain, veg = this.veg;
-    const simple = t.dec.simple || (t.dec.simple = decodeSimple(t.rec));
+    const simple = this.city.simpleOf(t);
+    const zones = this.city.zones;
+    const zone = zones && zones.touches(t.ox, t.oz, 2000);
     // coarse occupancy (4 m cells over the tile) so trees keep off roofs and carriageways
     const G = 500, occ = new Uint8Array(G * G);
     const mark = (x, z, r) => {
@@ -379,6 +408,7 @@ export class Props {
     if (simple) for (let i = 0; i < simple.n; i++) mark(simple.x[i], simple.z[i], simple.hl[i] * 0.85 + 1.5);
     const polys = t.dec.polys;
     if (polys) for (let b = 0; b < polys.n; b++) {
+      if (polys.skip && polys.skip[b]) continue;
       const r0 = polys.ringStart[b];
       for (let i = polys.vertStart[r0]; i < polys.vertStart[r0 + 1]; i++) mark(polys.verts[2 * i] + 1000, polys.verts[2 * i + 1] + 1000, 5);
       // interior: sample the bounding box coarsely
@@ -393,9 +423,10 @@ export class Props {
       const i = Math.min(veg.w - 1, Math.max(0, Math.floor((wx - this.city.xmin) / 64))), j = Math.min(veg.h - 1, Math.max(0, Math.floor((wz - this.city.zmin) / 64)));
       return veg.data[j * veg.w + i] / 255;
     };
-    const lists = [[], []];      // [broadleaf+conifer], [palm]; each tree = x, y, z, H, seed, R, kind, tint
+    const lists = [[], [], []];  // [broadleaf+conifer], [palm], [measured broadleaf, fine crown]; each tree = x, y, z, H, seed, R, kind, tint
     const put = (lx, lz, kind, seed, big) => {
       const wx = t.ox + lx, wz = t.oz + lz;
+      if (zone && zone.covers(wx, wz, 2)) return;                 // measured trees stand here instead
       const gy = T.rawHeight(wx, wz);
       if (gy < 0.3) return;
       const H = kind === 1 ? 11 + 12 * hash(seed * 3.3) : kind === 2 ? 9 + 9 * hash(seed * 3.3) : (5.5 + 6.5 * hash(seed * 3.3)) * (big ? 1.25 : 1);
@@ -440,6 +471,17 @@ export class Props {
         const lx = cx + 50 * hash(s * 11.3), lz = cz + 50 * hash(s * 17.9);
         if (!free(lx, lz)) continue;
         put(lx, lz, s > 0.93 ? 2 : s < 0.05 ? 1 : 0, s, v > 0.6);
+      }
+    }
+    // 4. a detail zone: one tree per crown found in the lidar canopy model, with its measured height and spread
+    if (zone && zone.trees) {
+      const tr = zone.trees;
+      for (let i = 0; i < tr.length; i += 6) {
+        const lx = tr[i] - t.ox, lz = tr[i + 1] - t.oz;
+        if (lx < 0 || lz < 0 || lx >= 2000 || lz >= 2000 || !zone.covers(tr[i], tr[i + 1], 2)) continue;
+        const kind = tr[i + 4], H = tr[i + 2];
+        const R = kind === 1 ? Math.min(tr[i + 3], 3.2) : kind === 2 ? Math.max(tr[i + 3], H * 0.14) : tr[i + 3];
+        lists[kind === 1 ? 1 : kind === 2 ? 0 : 2].push(lx - 1000, T.height(tr[i], tr[i + 1]) - 0.2, lz - 1000, H, hash(i * 0.618 + 0.11), R, kind, tr[i + 5]);
       }
     }
     const out = { meshes: [], geos: [], shadows: [] };

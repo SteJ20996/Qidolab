@@ -21,7 +21,7 @@ Bundled libraries (license texts are kept beside the files in `la-sandbox/vendor
 | three.js | r170 | [MIT](la-sandbox/vendor/three.LICENSE) |
 | earcut | 3.2.4 | [ISC](la-sandbox/vendor/earcut.LICENSE) |
 
-`scripts/la-sandbox/node/tinw.mjs` loads [delatin](https://github.com/mapbox/delatin) (ISC) at build time only; it is not redistributed here.
+`scripts/la-sandbox/node/tinw.mjs` loads [delatin](https://github.com/mapbox/delatin) (ISC) at build time only; it is not redistributed here. The detail-zone scripts in `scripts/la-sandbox/detail/` use [laspy](https://github.com/laspy/laspy) (BSD-2-Clause) and [lazrs](https://github.com/laz-rs/laz-rs-python) (MIT) at build time only; neither is redistributed.
 
 Generated data in `la-sandbox/data/` is derived from:
 
@@ -30,6 +30,9 @@ Generated data in `la-sandbox/data/` is derived from:
 | Buildings, roads, water, land use, divisions | Overture Maps Foundation release 2026-10-21.0, which includes data © OpenStreetMap contributors | ODbL 1.0 or CDLA-Permissive 2.0, depending on the layer |
 | Elevation | Mapzen / AWS Terrain Tiles (USGS 3DEP within the United States) | Public domain for the USGS portion; see the Terrain Tiles attribution list for others |
 | Aerial imagery | USGS The National Map, USGSImageryOnly (NAIP) | U.S. public domain |
+| Detail zone (`data/detail/`): lidar point cloud and 1 m elevation | USGS 3D Elevation Program, `USGS_LPC_CA_LosAngeles_2016_LAS_2018` and the 3DEPElevation image service | U.S. public domain |
+| Detail zone: 0.6 m aerial imagery | USDA NAIP through the USGS NAIP image service | U.S. public domain |
+| Detail zone: roof outlines and address points | Overture Maps Foundation (outlines are © OpenStreetMap contributors, from the Los Angeles County building import) | ODbL 1.0 / per-source terms of the Overture addresses theme |
 
 Files derived from ODbL sources remain under the ODbL. The page shows the required attribution in its lower-right corner and in its "資料來源與限制" dialog; keep both when redistributing.
 

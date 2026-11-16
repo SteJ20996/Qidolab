@@ -41,6 +41,7 @@ export class Environment {
       uFog: { value: new THREE.Vector4(5e-5, 1 / 1400, 4, 0) },
       uNight: { value: 0 }, uWinLit: { value: 0.5 }, uTime: { value: 0 },
       uShadowMap: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowParams: { value: new THREE.Vector4(0, 1 / 2048, 0.0015, 1) },
+      uZone: { value: new THREE.Vector4(0, 0, -1, -1) },
       uMoonDir: v3(), uMoonPhase: { value: 0.5 }, uSunDisk: v3(), uStarRot: { value: new THREE.Matrix3() }, uStars: { value: 0 },
     };
     this.date = new Date();

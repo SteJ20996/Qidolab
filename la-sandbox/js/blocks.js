@@ -280,7 +280,7 @@ export class BlockLayer {
         let gEnd = gStart + 1;
         while (gEnd < n && group[gEnd]) gEnd++;
         const gname = st.data.names && st.data.names.get(gStart);
-        if (gname && HIDDEN.has(gname)) { gStart = gEnd; continue; }
+        if ((gname && HIDDEN.has(gname)) || (st.data.skip && st.data.skip[gStart])) { gStart = gEnd; continue; }
         let sum = 0, cnt = 0, lo = Infinity, hmax = 0;
         for (let b = gStart; b < gEnd; b++) {
           const r0 = ringStart[b];

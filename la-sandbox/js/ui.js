@@ -13,7 +13,7 @@ const fmt = new Intl.NumberFormat('zh-Hant');
 export const CATS = {
   tower: ['摩天大樓', '#8fd0ff'], culture: ['文化藝術', '#f2a84a'], film: ['影視娛樂', '#ff8fa3'], sports: ['體育場館', '#9be28a'],
   historic: ['歷史地標', '#e8c98a'], transport: ['交通建設', '#c9b6ff'], campus: ['學府', '#7fe0d0'], coast: ['海岸', '#62c6cb'],
-  nature: ['自然', '#8fd48a'], park: ['主題樂園', '#ffb86b'], peak: ['山岳', '#e6e0d2'],
+  nature: ['自然', '#8fd48a'], park: ['主題樂園', '#ffb86b'], peak: ['山岳', '#e6e0d2'], detail: ['精細建模', '#ffd9a0'],
 };
 const CLS_ZH = ['建築', '獨棟住宅', '集合住宅', '商業建築', '辦公大樓', '工業／倉儲', '公共／教育／醫療', '宗教建築', '旅館', '停車場', '體育／表演場館', '附屬建物', '交通場站'];
 
@@ -311,6 +311,8 @@ export class UI {
   }
   closeCard() {
     $('card').hidden = true;
+    const zones = this.app.city && this.app.city.zones;
+    if (zones && zones.selected) zones.select(null);
     if (this.selected && this.selected.label) { this.selected.label.el.classList.remove('sel'); this.selected.label.force = false; }
     this.selected = null;
     this.borders.select(null);
@@ -350,7 +352,44 @@ export class UI {
     });
     if (fly && this.app.controls.mode !== 'walk') go();
   }
+  // A house of a detail zone: everything on the card was measured from the lidar point cloud.
+  openDetailHouse(h) {
+    this.closeCard();
+    this.app.city.zones.select(h);
+    const [x, z] = h.c;
+    const place = this.gaz.describe(x, z);
+    const n = h.floors.length, hill = n > 1 && h.g[1] - h.g[0] > 1.6;
+    const facts = [
+      ['樓層', hill ? `坡地 ${n} 層（上坡側 ${n - 1} 層）` : `${Math.max(n, h.st)} 層`],
+      ['屋脊', h.g[1] - h.g[0] > 0.8 ? `高出地面 ${(h.y1 - h.g[1]).toFixed(1)}（上坡側）至 ${(h.y1 - h.g[0]).toFixed(1)} 公尺（下坡側）` : `高出地面 ${(h.y1 - (h.g[0] + h.g[1]) / 2).toFixed(1)} 公尺`],
+      ['屋頂', `${h.planes} 個屋面${h.pitch ? `，斜度約 ${h.pitch.toFixed(0)}°（${Math.round(Math.tan(h.pitch * DEG) * 12)}:12）` : ''}`],
+      ['屋頂輪廓', `${fmt.format(Math.round(h.area))} 平方公尺`],
+      ['地面標高', `${h.g[0].toFixed(1)}–${h.g[1].toFixed(1)} 公尺（${fmt.format(Math.round(h.g[0] * 3.28084))}–${fmt.format(Math.round(h.g[1] * 3.28084))} 呎）`],
+      ['光達點數', `屋頂 ${fmt.format(h.pts)} 點`],
+    ];
+    if (place) facts.push(['所在', place]);
+    const [lon, lat] = xzToLonLat(x, z);
+    facts.push(['座標', `${lat.toFixed(5)}°N ${Math.abs(lon).toFixed(5)}°W`]);
+    this._card({
+      cat: '精細建模', title: h.a ? h.a.replace(/ Drive$/, ' Dr').replace(/ Court$/, ' Ct').replace(/ Lane$/, ' Ln') : '未編址建築', en: h.a || '', facts,
+      desc: `屋頂形狀、屋脊高與周圍地面由 2016 年 USGS 光達點雲量測重建，屋頂與牆面色調取自航照。${h.hint ? '車庫與大門依車道鋪面與步道的位置推定' : '車庫與大門依街道方向推定'}，窗戶依樓層高度配置；這些從空中無法判讀，並非實際立面。`,
+      fly: () => this.flyTo({ x, z, dist: Math.max(90, h.r * 5.5), tilt: 62 * DEG }),
+      // start on the side where the ground meets the upper floor (the driveway of a hillside house), facing the house
+      walk: () => {
+        const { terrain, city } = this.app;
+        let best = null;
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2, qx = x + Math.sin(a) * (h.r + 7), qz = z - Math.cos(a) * (h.r + 7);
+          if (insideBuilding(city, terrain, qx, qz, 1.5)) continue;
+          const d = Math.abs(terrain.height(qx, qz) - h.floors[0]);
+          if (!best || d < best.d) best = { d, qx, qz };
+        }
+        if (best) this.walkNear(best.qx, best.qz, Math.atan2(x - best.qx, -(z - best.qz)) / DEG, 0); else this.walkNear(x, z);
+      },
+    });
+  }
   openBuilding(b) {
+    if (b.kind === 'detail') { this.openDetailHouse(b.house); return; }
     this.closeCard();
     const place = this.gaz.describe(b.x, b.z);
     const facts = [['類型', CLS_ZH[b.cls] || '建築'], ['高度', `約 ${b.height.toFixed(b.height < 20 ? 1 : 0)} 公尺`], ['樓層', `估計 ${Math.max(1, Math.round(b.height / 3.4))} 層`], ['佔地', `約 ${fmt.format(Math.round(b.area))} 平方公尺`]];
@@ -474,12 +513,14 @@ export class UI {
         <li><strong>建築、道路、水體、行政區：</strong>Overture Maps Foundation 2026-10-21 版（內含 OpenStreetMap 貢獻者資料，ODbL／CDLA 授權）。約 350 萬棟建築、5.5 萬公里道路。</li>
         <li><strong>地形：</strong>Mapzen／AWS Terrain Tiles，美國境內源自 USGS 3DEP 高程。</li>
         <li><strong>地表影像：</strong>USGS The National Map（NAIP 航照，公有領域），每像素約 16 公尺。</li>
+        <li><strong>精細街區（Pointer Drive，郵遞地址 Walnut）：</strong>USGS 3DEP 光達點雲（2016 年洛杉磯郡航測，每平方公尺約 6 點）、3DEP 1 公尺高程、NAIP 航照（原生解析度 0.6 公尺），皆為公有領域；屋頂輪廓與門牌來自 OpenStreetMap／Overture。</li>
         <li><strong>3D 引擎：</strong>three.js（MIT）、earcut（ISC）。</li>
       </ul>
       <h3>哪些是量測、哪些是推估</h3>
       <ul>
         <li>建築的位置、輪廓與高度來自資料；約 4% 沒有高度紀錄，依用途與面積估算。</li>
         <li>面積小於 600 平方公尺的建築簡化為有方位的方盒加屋頂；立面窗戶、顏色、屋頂設備全部是依用途程序生成，不代表真實外觀。</li>
+        <li>精細街區例外：屋頂形狀、屋脊與屋簷高、地形、每棵樹的位置與高度都是光達量測，屋頂面再依「同一斜度、與屋身平行」做規則化；牆面色調取自航照斜視時露出的立面。門、窗、車庫門從空中看不到，是依車道鋪面與街道方向推定，不是真實立面。光達拍攝於 2016 年，之後的增改建不會反映。</li>
         <li>夜間燈光由路網與建築量體推算，不是衛星夜照；車流、路燈位置、行道樹為模擬。</li>
         <li>橋面高度由圖資的層級標記解算，立體交流道的實際高程可能有數公尺誤差。</li>
         <li>太陽位置依 NOAA 公式計算（誤差遠小於 1°）；月亮位置為近似值，忽略軌道傾角。</li>

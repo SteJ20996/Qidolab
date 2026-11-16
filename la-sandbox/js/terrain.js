@@ -7,9 +7,15 @@ import { COMMON } from './glsl.js';
 
 const VERT = /* glsl */`
 varying vec3 vWorld;
+#ifdef PATCH
+varying vec3 vNrm;
+#endif
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vWorld = wp.xyz;
+#ifdef PATCH
+  vNrm = normal;
+#endif
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
@@ -26,8 +32,17 @@ uniform vec4 uSecRect;   // section rect for the 16 m tile
 uniform float uTileOn;
 uniform float uGain;
 uniform float uCoastScale;
+#ifdef PATCH
+// a detail zone: lidar ground under a rectified aerial photo, feathered into the base terrain at its rim
+varying vec3 vNrm;
+uniform sampler2D uDetail;
+uniform vec4 uPatchRect;   // x0, z0, 1/w, 1/d
+#endif
 
 void main() {
+#if !defined(OUTER) && !defined(PATCH)
+  if (inZone(vWorld.xz, 3.0)) discard;        // the patch of a detail zone covers this ground
+#endif
   vec2 ug = (vWorld.xz - uRect.xy) * uRect.zw;
   vec3 base = texture2D(uColorL0, ug).rgb;
 #ifndef OUTER
@@ -36,11 +51,21 @@ void main() {
     base = mix(base, texture2D(uTile, ul).rgb, uTileOn);
   }
 #endif
+  float rim = 0.0;
+#ifdef PATCH
+  vec2 up = (vWorld.xz - uPatchRect.xy) * uPatchRect.zw;
+  vec2 toRim = min(up, 1.0 - up) / uPatchRect.zw;
+  rim = smoothstep(8.0, 46.0, min(toRim.x, toRim.y));
+  base = mix(base, texture2D(uDetail, up).rgb, rim);
+#endif
   vec4 nm = texture2D(uNormalMap, ug);
   vec3 n;
   n.xz = nm.rg * 2.0 - 1.0;
   n.y = sqrt(max(1.0 - dot(n.xz, n.xz), 0.04));
   n = normalize(n);
+#ifdef PATCH
+  n = normalize(mix(n, normalize(vNrm), rim));
+#endif
   float coast = (nm.b * 255.0 - 128.0) * uCoastScale;   // metres offshore (+) or inland (-)
 
   // imagery is treated as albedo; lift it slightly and add fine grain where the photo runs out of pixels
@@ -56,8 +81,19 @@ void main() {
     // where the photo reads green, bring in a lawn tone up close; elsewhere keep the pavement / soil grain
     float green = smoothstep(0.004, 0.03, base.g - max(base.r, base.b));
     float closeK = 1.0 - smoothstep(20.0, 420.0, dist);
-    alb = mix(alb, vec3(0.085, 0.16, 0.045) * (0.7 + 0.7 * g1), green * closeK * 0.7);
-    alb *= 1.0 + grain * 0.5 * nearK;
+    alb = mix(alb, vec3(0.085, 0.16, 0.045) * (0.7 + 0.7 * g1), green * closeK * 0.7 * (1.0 - 0.85 * rim));
+    alb *= 1.0 + grain * 0.5 * nearK * (1.0 - 0.45 * rim);
+  }
+#endif
+#ifdef PATCH
+  // what a photo taken from the air cannot resolve: aggregate in paving, blades in a lawn, litter on bare soil
+  float closeP = (1.0 - smoothstep(5.0, 80.0, dist)) * rim;
+  if (closeP > 0.0) {
+    float lawnK = smoothstep(0.004, 0.03, base.g - max(base.r, base.b));
+    float f1 = vnoise(vWorld.xz * 23.0), f2 = vnoise(vWorld.xz * 71.0), f3 = vnoise(vWorld.xz * 7.0);
+    float paving = (f2 - 0.5) * 0.26 + (f1 - 0.5) * 0.12;
+    float lawn = (vnoise(vec2(vWorld.x * 64.0 + f3 * 3.0, vWorld.z * 11.0)) - 0.5) * 0.4 + (f3 - 0.5) * 0.22;
+    alb *= 1.0 + mix(paving, lawn, lawnK) * closeP;
   }
 #endif
   float ndl = dot(n, uLightDir);
@@ -115,6 +151,55 @@ export class Terrain {
     this.tileLoading = 0;
     this.tileClock = 0;
     this.ready = false;
+    this.patches = [];
+  }
+
+  // A detail zone replaces the ground inside its rectangle: 1 m lidar terrain (already blended into this terrain at the
+  // rim) under a rectified aerial photo. verts: uint16 triples (column, row, quantised height) on a 1 m grid.
+  addPatch({ origin, size, hmin, hq, verts, tris, image }) {
+    const n = verts.length / 3, pos = new Float32Array(n * 3);
+    let ymin = Infinity, ymax = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const y = hmin + verts[3 * i + 2] * hq;
+      pos[3 * i] = verts[3 * i]; pos[3 * i + 1] = y; pos[3 * i + 2] = verts[3 * i + 1];
+      if (y < ymin) ymin = y; if (y > ymax) ymax = y;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setIndex(new THREE.BufferAttribute(tris, 1));
+    geo.computeVertexNormals();
+    geo.boundingBox = new THREE.Box3(new THREE.Vector3(0, ymin, 0), new THREE.Vector3(size[0], ymax, size[1]));
+    geo.boundingSphere = new THREE.Sphere(); geo.boundingBox.getBoundingSphere(geo.boundingSphere);
+    const [x0, z0] = origin, x1 = x0 + size[0], z1 = z0 + size[1];
+    const sec = this.sections.find((s) => x0 >= s.x0 && x1 <= s.x0 + s.w && z0 >= s.z0 && z1 <= s.z0 + s.d);
+    if (!sec) throw new Error('detail zone straddles terrain sections');
+    const tex = makeTexture(image, { srgb: true });
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: VERT, fragmentShader: FRAG, defines: { PATCH: 1 },
+      // the section's own uniform objects, so its streamed imagery shows through at the rim
+      uniforms: { ...sec.mat.uniforms, uDetail: { value: tex }, uPatchRect: { value: new THREE.Vector4(x0, z0, 1 / size[0], 1 / size[1]) } },
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x0, 0, z0);
+    mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+    mesh.name = 'terrain-patch';
+    this.group.add(mesh);
+    const index = new HeightIndex(x0, z0, size[0], size[1], 8);
+    index.build([{ pos, idx: tris, ox: x0, oz: z0 }]);
+    const patch = { x0, z0, x1, z1, index, mesh, tex, m: 3 };
+    this.patches.push(patch);
+    this.env.uniforms.uZone.value.set(x0, z0, x1, z1);
+    return patch;
+  }
+  _patchHeight(x, z) {
+    for (const p of this.patches) {
+      if (x > p.x0 + p.m && x < p.x1 - p.m && z > p.z0 + p.m && z < p.z1 - p.m) {
+        const h = p.index.height(x, z);
+        if (h > 0) return h;
+      }
+    }
+    return NaN;
   }
 
   async load(onProgress) {
@@ -211,10 +296,14 @@ export class Terrain {
 
   // Height of the rendered surface (metres). Returns sea level where the seabed is below water.
   height(x, z) {
+    if (this.patches.length) { const hp = this._patchHeight(x, z); if (hp === hp) return hp; }
     const h = this.index.height(x, z);
     return h < 0 ? 0 : h;
   }
-  rawHeight(x, z) { return this.index.height(x, z); }
+  rawHeight(x, z) {
+    if (this.patches.length) { const hp = this._patchHeight(x, z); if (hp === hp) return hp; }
+    return this.index.height(x, z);
+  }
   inBounds(x, z) { return x >= GEO.XMIN && x <= GEO.XMAX && z >= GEO.ZMIN && z <= GEO.ZMAX; }
 
   // First intersection of a ray with the surface (or sea level). Returns distance or -1.

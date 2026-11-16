@@ -21,6 +21,9 @@ uniform float uTime;
 uniform sampler2D uShadowMap;
 uniform mat4 uShadowMat;
 uniform vec4 uShadowParams; // x enabled, y texel size (uv), z depth bias, w strength
+uniform vec4 uZone;         // detail zone rectangle x0, z0, x1, z1 (empty when x1 < x0)
+
+bool inZone(vec2 p, float m) { return p.x > uZone.x + m && p.x < uZone.z - m && p.y > uZone.y + m && p.y < uZone.w - m; }
 
 float hash11(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }

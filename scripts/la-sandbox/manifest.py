@@ -15,6 +15,7 @@ man = {
         'vector': 'Overture Maps Foundation release 2026-10-21.0 (buildings, transportation, base, divisions)',
         'elevation': 'Mapzen/AWS Terrain Tiles (Terrarium), USGS 3DEP within the US',
         'imagery': 'USGS The National Map: USGSImageryOnly (NAIP)',
+        'detail': 'USGS 3DEP lidar point cloud (CA LosAngeles 2016) and 1 m DEM; USDA NAIP via the USGS image service',
     },
     'packs': sorted(idx['packs'].keys()),
     'bytes': sum(files.values()),

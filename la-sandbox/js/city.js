@@ -8,6 +8,7 @@ import { HouseLayer } from './houses.js';
 import { BlockLayer } from './blocks.js';
 import { RoadLayer } from './roads.js';
 import { Props } from './props.js';
+import { DetailZones } from './detail.js';
 
 const HALF = GEO.TILE / 2, DIAG = HALF * Math.SQRT2;
 const MID = (c) => (c >= 3 && c <= 5) || c === 7 || c >= 10;
@@ -42,7 +43,56 @@ export class City {
     this.frame = 0;
     this.buildCount = 0;
     this.version = 0;              // bumps whenever shadow casters change
+    this.zones = null;             // detail zones (lidar-rebuilt blocks)
     this.applyQuality();
+  }
+
+  // Decoded buildings of a tile, without the ones a detail zone has rebuilt.
+  simpleOf(t) {
+    if (t.dec.simple) return t.dec.simple;
+    let d = decodeSimple(t.rec);
+    const zn = this.zones && this.zones.touches(t.ox, t.oz, GEO.TILE);
+    if (d && zn) {
+      const keep = [];
+      for (let i = 0; i < d.n; i++) if (!this.zones.houseAt(t.ox + d.x[i], t.oz + d.z[i], 1.5)) keep.push(i);
+      if (keep.length < d.n) {
+        const out = { n: keep.length };
+        for (const k of ['x', 'z', 'hw', 'hl', 'ang', 'h', 'cls', 'roof']) { out[k] = new d[k].constructor(keep.length); keep.forEach((src, j) => { out[k][j] = d[k][src]; }); }
+        d = out;
+      }
+    }
+    return (t.dec.simple = d);
+  }
+  polysOf(t) {
+    if (t.dec.polys) return t.dec.polys;
+    const d = decodePolys(t.rec);
+    const zn = this.zones && this.zones.touches(t.ox, t.oz, GEO.TILE);
+    if (d && zn) {
+      const skip = new Uint8Array(d.n);
+      let any = false;
+      for (let b = 0; b < d.n; b++) {
+        const r0 = d.ringStart[b], s = d.vertStart[r0], e = d.vertStart[r0 + 1];
+        let cx = 0, cz = 0;
+        for (let i = s; i < e; i++) { cx += d.verts[2 * i]; cz += d.verts[2 * i + 1]; }
+        if (this.zones.houseAt(t.cx + cx / (e - s), t.cz + cz / (e - s), 1.5)) { skip[b] = 1; any = true; }
+      }
+      // every part of a building goes with its first part
+      for (let b = 1; b < d.n; b++) if (d.group[b] && skip[b - 1]) skip[b] = 1;
+      if (any) d.skip = skip;
+    }
+    return (t.dec.polys = d);
+  }
+
+  // Throw away everything built on the ground of this rectangle; it is rebuilt against the current terrain.
+  invalidate(x0, z0, x1, z1) {
+    for (const t of this.tiles.values()) {
+      if (t.ox > x1 + 60 || t.ox + GEO.TILE < x0 - 60 || t.oz > z1 + 60 || t.oz + GEO.TILE < z0 - 60) continue;
+      for (const k of Object.keys(this.ranges)) this._drop(t, k);
+      for (const ex of this.extras) if (t.L[ex.name]) { ex.drop(t, t.L[ex.name]); t.L[ex.name] = null; }
+      t.dec = {};
+      t.y = this.terrain.height(t.cx, t.cz);
+    }
+    this.version++;
   }
 
   applyQuality() {
@@ -105,13 +155,13 @@ export class City {
   _build(t, layer) {
     const terrain = this.terrain, rec = t.rec;
     if (layer === 'houses') {
-      const d = t.dec.simple || (t.dec.simple = decodeSimple(rec));
+      const d = this.simpleOf(t);
       const b = this.houses.build(d, t.ox, t.oz, terrain);
       if (b) { this.group.add(b.mesh); this.shadowScene.add(b.shadow); this.version++; }
       return b || true;
     }
     if (layer === 'blocks') {
-      const d = t.dec.polys || (t.dec.polys = decodePolys(rec));
+      const d = this.polysOf(t);
       const b = this.blocks.build([{ data: d, ox: t.cx, oz: t.cz }], t.cx, t.cz, terrain);
       if (b) { this.group.add(b.walls, b.roofs); this.shadowScene.add(b.shadowWalls, b.shadowRoofs); this.version++; }
       return b || true;
@@ -193,6 +243,7 @@ export class City {
       }
     }
     for (const ex of this.extras) if (ex.update) ex.update(dt);
+    if (this.zones) this.zones.update();
     if (this.lm3d) this.lm3d.update(this.app.state.time);
   }
 
@@ -220,6 +271,12 @@ export async function initCity(app, progress) {
   app.scene.add(lm3d.group);
   city.shadowScene.add(lm3d.shadowGroup);
   city.lm3d = lm3d;
+  city.zones = await new DetailZones(app, city).init();
+  // each zone is listed with the landmarks so it can be found and flown to
+  for (const z of city.zones.zones) {
+    const e = z.entry;
+    if (e.zh && app.places) app.places.landmarks.push({ id: 'detail-' + e.name, zh: e.zh, en: e.en || e.title, cat: 'detail', x: e.centre[0], z: e.centre[1], y: e.centre[2] || 0, pri: 2, facts: e.facts || [], desc: e.desc || '', lift: 34, view: e.view || [340, 56, 35] });
+  }
   app.city = city;
   void decodeDecals; void decodeTrees;
 }

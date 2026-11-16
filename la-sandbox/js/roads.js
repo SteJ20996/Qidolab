@@ -40,7 +40,7 @@ void main() {
   vec3 n = vec3(0.0, 1.0, 0.0);
   vec3 alb, emis = vec3(0.0);
   float alpha = 1.0 - smoothstep(uRange * 0.85, uRange, dist);
-  if (alpha < 0.01) discard;
+  if (alpha < 0.01 || inZone(vWorld.xz, 4.0)) discard;
   float fine = 1.0 - smoothstep(0.25, 0.9, px);          // 1 when markings are resolvable
 
   if (side > 0.5) {
