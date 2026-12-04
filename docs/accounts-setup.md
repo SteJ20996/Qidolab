@@ -32,9 +32,10 @@ Cloudflare 會容許偶爾超過 10 ms，但持續超過就會中止請求（錯
 ## 第 2 步：建立資料庫（D1）
 
 1. Cloudflare 後台 → *Storage & Databases* → *D1 SQL Database* → *Create Database*。
-2. 名稱：`qidolab-accounts`，按 *Create*。
-3. 複製資料庫頁面上的 **Database ID**。
-4. 在 GitHub 打開 `wrangler.jsonc` → 鉛筆圖示（*Edit this file*）。找到 `"d1_databases"` 那三行，**刪掉每行開頭的 `// `**，再把 `PASTE-DATABASE-ID` 換成剛才的 Database ID → *Commit changes* 到 `main`。
+2. 名稱：`qidolab-accounts`。
+3. 位置（*Location*）：選離大部分玩家最近的區域。玩家主要在台灣、香港、東南亞或中國大陸，選 *Asia-Pacific*（`apac`）。*Jurisdiction* 留空；選了它，位置設定會被忽略。位置要在建立時選好，Cloudflare 文件只提供建立時設定的方式。然後按 *Create*。
+4. 複製資料庫頁面上的 **Database ID**。
+5. 在 GitHub 打開 `wrangler.jsonc` → 鉛筆圖示（*Edit this file*）。找到 `"d1_databases"` 那三行，**刪掉每行開頭的 `// `**，再把 `PASTE-DATABASE-ID` 換成剛才的 Database ID → *Commit changes* 到 `main`。
 
 資料表會在第一次使用時自動建立（也可以在 D1 的 *Console* 貼上 `worker/migrations/0001_accounts.sql` 手動建立）。
 
