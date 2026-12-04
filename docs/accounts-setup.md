@@ -60,23 +60,66 @@ Cloudflare 會容許偶爾超過 10 ms，但持續超過就會中止請求（錯
 
 ## 第 5 步：保護管理頁（Cloudflare Access）
 
-管理頁 `qidolab.com/admin/` 能查詢和刪除帳號，必須放在 Cloudflare Access 後面。
+管理頁 `qidolab.com/admin/` 能查詢、停用和刪除帳號，必須放在 Cloudflare Access 後面：打開時先要求登入，只有名單上的信箱進得去。網站其他頁面不受影響。選單名稱依 2026-12 的 Cloudflare 文件；後台改版時名稱可能略有不同。
 
-1. Cloudflare 後台 → *Zero Trust*（第一次使用會要求選一個 team name 和方案；選 Free）。記下 **team domain**，格式是 `你的名稱.cloudflareaccess.com`。免費方案可用的名額，官方頁面沒有寫明，請在這一步的方案頁面確認。
-2. *Settings* → *Authentication* → *Login methods*：確認 **One-time PIN** 已啟用。
-3. *Access* → *Applications* → *Add an application* → **Self-hosted**：
-   - Application name：`Qidolab admin`
-   - 加入兩個 public hostname：`qidolab.com` 路徑 `admin`，以及 `qidolab.com` 路徑 `api/admin`
-   - Policy：*Allow*，*Include* → *Emails* → 你的管理員信箱
-4. 儲存後，在這個應用程式的設定頁複製 **Application Audience (AUD) Tag**。
-5. 在 GitHub 編輯 `wrangler.jsonc` 的 `"vars"`：
-   - `"ACCESS_TEAM_DOMAIN"`：`你的名稱.cloudflareaccess.com`
-   - `"ACCESS_AUD"`：剛才的 AUD Tag
-   - `"ADMIN_EMAILS"`：你的管理員信箱（多個用逗號分隔）
+**5-1 開通 Zero Trust（只有第一次需要）**
 
-   → *Commit changes*。
+1. Cloudflare 後台左側 → *Zero Trust* → *Get Started*。
+2. Team name：例如 `qidolab`（被用走就換一個）。它會成為登入頁網址 `名稱.cloudflareaccess.com`，也就是 **team domain**。訪客看得到它，不要用私人資訊。
+3. 方案選 **Zero Trust Free**。Cloudflare 文件說這一步即使選 Free 也要填付款資料，但不會收費。Free 方案的人數上限，2026-12 的官方文件沒有寫明；這裡只需要 1 個管理員。
 
-Worker 會自己再驗證一次 Access 的簽章，所以就算有人從 `workers.dev` 網址或預覽網址繞過來，管理 API 也不會回應。
+**5-2 加入驗證碼登入（One-time PIN）**
+
+新開通的組織不會自動加入 One-time PIN，預設只有「用 Cloudflare 帳號登入」。
+
+*Zero Trust* → *Integrations* → *Identity providers* → *Add new identity provider* → **One-time PIN**。
+
+**5-3 建立 Access 應用程式**
+
+1. *Zero Trust* → *Access controls* → *Applications* → *Create new application* → **Self-hosted and private**。
+2. Application name：`Qidolab admin`。
+3. *Add public hostname*：Subdomain 留空，Domain 選 `qidolab.com`，Path 填 `admin`。
+4. 再按一次 *Add public hostname*：Subdomain 留空，Domain 選 `qidolab.com`，Path 填 `api/admin`。
+   - 兩個網址要放在**同一個**應用程式裡，才會共用一個 AUD Tag，管理頁登入一次就能呼叫 API。
+   - Path 不要加 `/*`。依 Cloudflare 文件，`admin/*` 不包含 `/admin` 本身。
+5. *Access policies* → 建立新的 policy：
+   - Policy name：`Qidolab admins`
+   - Action：**Allow**
+   - Rules：*Include* → Selector 選 **Emails** → 填管理員信箱（可以填多個）。
+   - 不要用 *Everyone*、*Emails ending in* 或 *Login Methods*：它們會放進名單以外的人。
+   - *Save*，再回到應用程式選取這個 policy。
+6. 登入方式和 *Session Duration* 保持預設即可。*Apply instant authentication* 不用開。
+7. 按 **Create**。
+
+**不要**在 *Workers & Pages* → `qidolab` 裡按 *Protect this Worker behind Access*，也不要在 *Protect all Workers* 選 *All traffic*。這兩個選項會把整個網站（包括 qidolab.com）都鎖在登入後面。
+
+**5-4 複製兩個值**
+
+- **Application Audience (AUD) Tag**：*Access controls* → *Applications* → `Qidolab admin` 的 *Edit*。文件說它在 *Additional settings*，有些版本放在概覽頁。它是一長串英文和數字。
+- **Team domain**：`名稱.cloudflareaccess.com`。忘記的話，*Zero Trust* → *Settings* 可以看到 team name；打開 `qidolab.com/admin/` 時，跳轉後的登入頁網址也會顯示它。
+
+**5-5 填進 `wrangler.jsonc`**
+
+在 GitHub 編輯 `wrangler.jsonc` 的 `"vars"`：
+
+- `"ACCESS_TEAM_DOMAIN"`：`名稱.cloudflareaccess.com`（不要加 `https://`）
+- `"ACCESS_AUD"`：剛才的 AUD Tag
+- `"ADMIN_EMAILS"`：policy 裡的管理員信箱，要完全相同；多個用逗號分隔
+
+→ *Commit changes*。
+
+不要改填在 Cloudflare 後台的 *Variables and Secrets*。每次部署，後台的一般變數都會被 `wrangler.jsonc` 的值覆蓋；只有 Secret 會保留。`wrangler.jsonc` 不會出現在網站上（`.assetsignore` 排除了它）。
+
+**5-6 確認**
+
+1. 用無痕視窗打開 `qidolab.com/admin/`。應該先跳到 Cloudflare Access 的登入頁。
+2. 輸入管理員信箱 → *Send login code* → 輸入信裡的驗證碼 → *Sign in*。驗證碼 10 分鐘內有效，只能用一次。寄件者是 `noreply@notify.cloudflare.com`；收不到時先看垃圾郵件。
+3. 登入後，管理頁應顯示帳號統計。如果出現錯誤訊息：
+   - 「管理頁還沒設定完成」：5-5 的修改還沒部署完成。
+   - 「沒有權限」：policy 的信箱和 `ADMIN_EMAILS` 不一致，或 AUD Tag、team domain 填錯。
+4. 首頁和遊戲頁仍然不需要登入。
+
+Worker 會自己再驗證一次 Access 的簽章，所以就算有人從 `workers.dev` 網址或預覽網址繞過來，或 Access 設定漏了某個路徑，管理 API 也不會回應。
 
 ## 第 6 步：確認預覽部署不會碰到帳號資料
 
@@ -84,14 +127,13 @@ Worker 會自己再驗證一次 Access 的簽章，所以就算有人從 `worker
 
 ## 第 7 步：開啟帳號功能
 
-在 GitHub 編輯 `account-config.mjs`：
+在 GitHub 編輯 `account-config.mjs`，把 `enabled: false` 改成 `enabled: true` → *Commit changes*。`turnstileSiteKey` 必須已經是第 3 步的 Site Key。
 
 ```js
 enabled: true,
-turnstileSiteKey: '第 3 步的 Site Key',
 ```
 
-→ *Commit changes*。部署完成後，每個遊戲頁的語言選單旁會出現「登入」按鈕。
+部署完成後，首頁和各遊戲頁的語言選單旁會出現「登入」按鈕。
 
 ## 第 8 步：上線前檢查
 

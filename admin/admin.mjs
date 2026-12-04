@@ -10,7 +10,8 @@ const MESSAGES = {
   email: '請輸入完整的 Email。',
   missing: '找不到這個帳號，可能已被刪除。',
   confirm: '輸入的 Email 和這個帳號不符，沒有刪除。',
-  network: '連不上伺服器，請檢查網路。',
+  // A lapsed Access sign-in turns API calls into a redirect the page cannot follow.
+  network: '連不上伺服器。請檢查網路；如果這個頁面開了很久，Cloudflare Access 的登入可能已過期，請重新整理頁面再登入一次。',
 };
 const ACTIONS = {'reset-link': '產生重設連結', disable: '停用帳號', enable: '重新啟用', delete: '刪除帳號'};
 
