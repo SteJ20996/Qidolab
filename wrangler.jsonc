@@ -18,10 +18,10 @@
     "ACCESS_AUD": "",
     "ADMIN_EMAILS": ""
   },
-  // Step 2 of docs/accounts-setup.md: remove the two slashes at the start of each line
-  // below and paste the Database ID. Until then every account request answers 503.
-  // "d1_databases": [
-  //   {"binding": "DB", "database_name": "qidolab-accounts", "database_id": "PASTE-DATABASE-ID", "migrations_dir": "worker/migrations"}
-  // ],
+  // The account database (Step 2 of docs/accounts-setup.md). Its tables are created on
+  // first use. Without this binding every account request answers 503.
+  "d1_databases": [
+    {"binding": "DB", "database_name": "qidolab-accounts", "database_id": "394dfbae-9dbc-4932-8061-6452caf4fb88", "migrations_dir": "worker/migrations"}
+  ],
   "previews": {}
 }
