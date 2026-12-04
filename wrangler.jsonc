@@ -1,10 +1,27 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "qidolab",
+  // Pages and files are static assets and are served before the Worker runs. The Worker
+  // only answers /api/ for the optional accounts: see docs/accounts-setup.md.
+  "main": "worker/index.mjs",
   "compatibility_date": "2026-10-12",
   "workers_dev": true,
   "assets": {
-    "directory": "."
+    "directory": ".",
+    "binding": "ASSETS"
   },
+  "vars": {
+    // Accounts answer on this address only, never on preview or workers.dev addresses.
+    "ACCOUNT_HOST": "qidolab.com",
+    // The admin page (Step 5 of docs/accounts-setup.md). Leave empty until then.
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
+    "ADMIN_EMAILS": ""
+  },
+  // Step 2 of docs/accounts-setup.md: remove the two slashes at the start of each line
+  // below and paste the Database ID. Until then every account request answers 503.
+  // "d1_databases": [
+  //   {"binding": "DB", "database_name": "qidolab-accounts", "database_id": "PASTE-DATABASE-ID", "migrations_dir": "worker/migrations"}
+  // ],
   "previews": {}
 }
