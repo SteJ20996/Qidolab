@@ -10,7 +10,7 @@ The warm-cream theme uses warm charcoal, fresh emerald panels, mint controls and
 
 ## Cloudflare Workers deployment from GitHub
 
-The current "Set up your application" dashboard screen creates a Worker. This repository includes `wrangler.jsonc` to serve the root directory as static assets and `.assetsignore` to exclude deployment tooling and documentation from public assets. No server-side Worker script is required.
+The current "Set up your application" dashboard screen creates a Worker. This repository includes `wrangler.jsonc` to serve the root directory as static assets and `.assetsignore` to exclude deployment tooling, documentation and the Worker source from public assets. Pages are served as static assets before any Worker code runs; the Worker script in `worker/` only answers `/api/` for the optional accounts below, and refuses every request until a D1 database is bound.
 
 Use these settings for that screen:
 
@@ -89,7 +89,7 @@ These are application DOM tests, not pixel/layout or real-device browser certifi
 
 ## Progress and achievements
 
-Progress is stored in this browser for this origin. Progress saved on an earlier stephenjia.com preview does not automatically transfer to qidolab.com.
+Progress is stored in this browser for this origin. Progress saved on an earlier stephenjia.com preview does not automatically transfer to qidolab.com. Players who choose an optional account also keep these marks with the account (see below).
 
 - A check marks an original puzzle as solved; a star marks its optional extra step.
 - Solving an extreme challenge earns a crown. It can be attempted before the extra step.
@@ -98,6 +98,12 @@ Progress is stored in this browser for this origin. Progress saved on an earlier
 - Solving all 18 original puzzles turns the Quidence bridge gold. Its cosmetic handoff does not mark other puzzles as solved.
 
 Question data, solvers and storage-key formats are retained from the reviewed game. Browser visual QA and mainland-China access testing still require real devices/networks.
+
+## Optional accounts (progress on several devices)
+
+Guest play is unchanged and sends nothing. Players aged 14 and over may create an account with an email address and password; their completion marks (solved, stars, crowns, viewed answers, solved numbered rounds and classics) then follow them to other devices. Moves in progress, notes and preferences stay in each browser. Sign-up asks the birth month and year first, neutrally, and stores neither. Sign-up, sign-in and password-reset forms use Cloudflare Turnstile and attempt limits. Passwords are stored only as PBKDF2 hashes; the admin page (behind Cloudflare Access) can look up one account by exact email, issue a one-time reset link, turn an account off or delete it, and logs every action.
+
+Accounts stay off (`account-config.mjs`) until the Cloudflare steps in [docs/accounts-setup.md](docs/accounts-setup.md) are done. The Worker (`worker/`), its D1 schema (`worker/migrations/`) and the shared rules (`account-shared.mjs`) are covered by `npm test`, which runs the Worker against Node's built-in SQLite.
 
 ## Source provenance
 

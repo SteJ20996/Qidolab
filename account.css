@@ -1,0 +1,61 @@
+/* Optional accounts: header button and dialog, in the shared paper-sticker style. */
+.topbar>a:first-child{margin-right:auto}
+.account-button{display:inline-flex;align-items:center;gap:7px;min-height:44px;min-width:44px;padding:0 14px 0 11px;border:1.5px solid #52634c;border-radius:999px;background:#fffaf0;color:#39493d;font:inherit;font-size:14px;font-weight:650;line-height:1;cursor:pointer;position:relative;flex-shrink:0;margin-right:10px;box-shadow:2px 3px 0 #d7ddc8}
+.account-button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.account-button:hover{background:#eef3e2}
+.account-button:focus-visible,.account-dialog :focus-visible{outline:3px solid #a45c28;outline-offset:3px}
+.account-dot{display:none;width:9px;height:9px;border-radius:50%;background:#c99a2e;position:absolute;right:5px;top:6px;border:1.5px solid #fffaf0}
+.account-button:not([data-status=guest]) .account-dot{display:block}
+.account-button[data-status=synced] .account-dot,.account-button[data-status=idle] .account-dot{background:#3f8f62}
+.account-button[data-status=offline] .account-dot,.account-button[data-status=expired] .account-dot{background:#b5643a}
+.account-dialog{width:min(460px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0;border:2px solid #52634c;border-radius:22px;background:#fffdf4;color:#2f4538;box-shadow:5px 6px 0 #b5bda5;overflow:auto}
+.account-dialog::backdrop{background:#1c2d2470}
+.account-panel{padding:20px 22px 24px;font-size:15px;line-height:1.55}
+.account-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+.account-head h2{margin:4px 0 0;font-size:21px;line-height:1.25;letter-spacing:-.02em}
+.account-close{flex:0 0 44px;height:44px;border:0;border-radius:50%;background:transparent;color:#2f4538;font-size:28px;line-height:1;cursor:pointer}
+.account-close:hover{background:#eef3e2}
+.account-body p{margin:0 0 12px}
+.account-body form{display:grid;gap:12px;margin:0 0 14px}
+.account-body fieldset{border:0;margin:0;padding:0;display:grid;gap:10px}
+.account-body legend{font-weight:700;margin-bottom:8px;padding:0}
+.account-field{display:grid;gap:5px;font-weight:600;font-size:14px}
+.account-field input,.account-field select{min-height:44px;padding:8px 12px;border:1.5px solid #a1ad91;border-radius:12px;background:#fff;color:#22362b;font:inherit;font-size:16px;font-weight:400}
+.account-birth{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.account-check{display:flex;align-items:flex-start;gap:8px;font-size:14px;line-height:1.4}
+.account-check input{width:18px;height:18px;margin:1px 0 0;flex-shrink:0}
+.account-note{color:#536855;font-size:13.5px}
+.account-notice{background:#e3efd9;border-radius:12px;padding:10px 12px}
+.account-error{color:#a3402a;font-weight:600;font-size:14px;min-height:0}
+.account-error:empty{display:none}
+.account-human{min-height:65px}
+.account-actions{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 14px}
+.account-body button,.account-action-link{min-height:44px;padding:9px 18px;border:1.5px solid #52634c;border-radius:999px;background:#fffaf0;color:#2f4538;font:inherit;font-weight:650;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.account-body .account-primary{background:#355b46;border-color:#355b46;color:#fff}
+.account-body .account-primary:hover{background:#2b4b39}
+.account-body button[aria-busy=true],.account-body form[aria-busy=true] button:not([type=button]){opacity:.65;cursor:progress}
+.account-body .account-link{min-height:44px;padding:0;border:0;background:none;color:#2d6a52;text-decoration:underline;font-weight:600}
+.account-switch{margin-top:6px}
+.account-switch a,.account-more a{color:#2d6a52;font-weight:600}
+.account-more{border-top:1px solid #d6decb;padding:10px 0 2px}
+.account-more summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:650;color:#2d6a52}
+.account-who{font-weight:700;overflow-wrap:anywhere}
+.account-status{color:#3f6a52;font-size:14px}
+.account-signout{border-top:1px solid #d6decb;padding-top:14px}
+.account-danger summary{color:#a3402a}
+.account-body .account-delete{border-color:#a3402a;color:#a3402a;background:#fff8f4}
+@media(max-width:560px){
+  .account-button{padding:0;width:44px;justify-content:center;margin-right:8px}
+  .account-button-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .account-panel{padding:16px 16px 20px}
+  .account-head h2{font-size:19px}
+}
+/* Below 360px the logo, the account button and the language menu cannot share one row:
+   the button and the menu move to a second row, right-aligned. */
+@media(max-width:359px){
+  .topbar:has(.account-button){flex-wrap:wrap;row-gap:8px}
+  .topbar:has(.account-button)::after{content:'';order:1;flex-basis:100%}
+  .topbar:has(.account-button)>:not(:first-child){order:2}
+  .topbar:has(.account-button)>:nth-child(2){margin-left:auto}
+}
+@media(prefers-reduced-motion:no-preference){.account-button{transition:background .15s}}

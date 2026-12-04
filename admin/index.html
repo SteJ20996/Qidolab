@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-TW"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">
+<title>Qidolab · 帳號管理</title>
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="admin.css?v=1">
+</head><body>
+<header class="admin-top"><img src="../assets/qidolab-lockup.svg" width="150" height="54" alt="Qidolab"><h1>帳號管理</h1></header>
+<main>
+<p id="admin-error" class="admin-error" role="alert" hidden></p>
+<section class="admin-card" aria-labelledby="overview-title"><h2 id="overview-title">總覽</h2>
+<dl class="admin-stats" id="overview"><div><dt>帳號總數</dt><dd data-stat="users">—</dd></div><div><dt>本週新註冊</dt><dd data-stat="joinedThisWeek">—</dd></div><div><dt>本週登入過</dt><dd data-stat="signedInThisWeek">—</dd></div><div><dt>已停用</dt><dd data-stat="disabled">—</dd></div></dl></section>
+
+<section class="admin-card" aria-labelledby="lookup-title"><h2 id="lookup-title">查詢帳號</h2>
+<p class="admin-note">只能用完整的 Email 查詢單一帳號，無法瀏覽所有用戶。任何人（包括管理員）都看不到密碼。</p>
+<form id="lookup" class="admin-row"><label>Email<input name="email" type="email" autocomplete="off" required></label><button>查詢</button></form>
+<div id="result" aria-live="polite"></div></section>
+
+<section class="admin-card" aria-labelledby="howto-title"><h2 id="howto-title">處理「找回帳號」來信</h2>
+<ol class="admin-steps">
+<li>確認來信的寄件地址，就是帳號的註冊 Email。</li>
+<li>在上方查詢這個 Email，按「產生重設密碼連結」。</li>
+<li><strong>只回信到註冊 Email</strong>，不論對方從哪個信箱寫來、提出什麼理由。連結 24 小時內有效，只能用一次。</li>
+<li>對方要求改成另一個 Email、或說原信箱已無法使用時，不要協助轉移帳號：請對方重新註冊。這是最常見的盜取帳號手法。</li>
+</ol></section>
+
+<section class="admin-card" aria-labelledby="audit-title"><h2 id="audit-title">操作紀錄</h2>
+<div class="admin-table-wrap"><table><thead><tr><th>時間</th><th>管理員</th><th>動作</th><th>帳號編號</th></tr></thead><tbody id="audit"></tbody></table></div></section>
+</main>
+<script type="module" src="admin.mjs?v=1"></script>
+</body></html>

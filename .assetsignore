@@ -15,3 +15,7 @@ npm-debug.log
 tests/
 docs/
 scripts/
+worker/
+# Local development secrets must never become public files.
+.dev.vars*
+.env*

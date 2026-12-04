@@ -1,0 +1,34 @@
+body{margin:0;background:#fbfaeb;color:#2f4538;font:15px/1.6 system-ui,-apple-system,'Segoe UI','PingFang TC','Microsoft JhengHei',sans-serif}
+.admin-top{display:flex;align-items:center;gap:16px;max-width:860px;margin:auto;padding:18px 16px 4px}
+.admin-top h1{margin:0;font-size:22px}
+main{max-width:860px;margin:auto;padding:8px 16px 40px;display:grid;gap:16px}
+.admin-card{background:#fffdf4;border:2px solid #52634c;border-radius:18px;padding:16px 18px;box-shadow:4px 5px 0 #c9d1b9}
+.admin-card h2{margin:0 0 10px;font-size:18px}
+.admin-card h3{margin:16px 0 6px;font-size:15px}
+.admin-note{color:#536855;font-size:14px;margin:0 0 10px}
+.admin-error{background:#fbe6dd;color:#8a3420;border-radius:12px;padding:10px 14px;margin:0;font-weight:600}
+.admin-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0}
+.admin-stats div{background:#eef3e2;border-radius:12px;padding:10px 12px}
+.admin-stats dt{font-size:13px;color:#536855}
+.admin-stats dd{margin:0;font-size:24px;font-weight:700}
+.admin-row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.admin-row label{display:grid;gap:4px;font-weight:600;flex:1 1 260px}
+input,textarea{font:inherit;font-size:16px;padding:8px 10px;border:1.5px solid #a1ad91;border-radius:10px;background:#fff;color:#22362b}
+textarea{width:100%;box-sizing:border-box;min-height:190px}
+button{min-height:44px;padding:8px 16px;border:1.5px solid #355b46;border-radius:999px;background:#355b46;color:#fff;font:inherit;font-weight:650;cursor:pointer}
+button.secondary{background:#fffaf0;color:#2f4538;border-color:#52634c}
+button.danger{background:#fff8f4;color:#a3402a;border-color:#a3402a}
+:focus-visible{outline:3px solid #a45c28;outline-offset:3px}
+.admin-facts{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:8px 0}
+.admin-facts dt{color:#536855}
+.admin-facts dd{margin:0;overflow-wrap:anywhere}
+.admin-actions{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.admin-link{display:grid;gap:8px;background:#eef3e2;border-radius:12px;padding:12px;margin:10px 0}
+.admin-link input{width:100%;box-sizing:border-box}
+.admin-steps{margin:0;padding-left:22px}
+.admin-steps li{margin:4px 0}
+details{margin-top:12px}
+summary{cursor:pointer;font-weight:650;color:#a3402a;min-height:44px;display:flex;align-items:center}
+.admin-table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #d6decb;white-space:nowrap}
