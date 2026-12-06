@@ -320,11 +320,17 @@ test('the words are complete in the four site languages', () => {
 
 test('the page has the controls the brief asks for and loads nothing from elsewhere', () => {
   const d = new JSDOM(html).window.document;
-  assert.equal(d.documentElement.lang, 'zh-TW');
-  assert.equal(d.title, COPY['zh-TW'].pageTitle);
+  // like the rest of the site, the page is written in English and a first visit starts there
+  assert.equal(d.documentElement.lang, 'en');
+  assert.equal(d.title, COPY.en.pageTitle);
+  assert.equal(d.querySelector('meta[name="description"]').content, COPY.en.description);
+  assert.equal(d.querySelector('[data-privacy-link]').getAttribute('href'), '/privacy/?lang=en');
+  const app = readFileSync(new URL('app.mjs', folder), 'utf8');
+  assert.match(app, /pickLanguage\(\[query\.get\('lang'\), stored\(LOCALE\), document\.documentElement\.lang\]\)/);
+  assert.doesNotMatch(app, /navigator\.languages?\b/, 'the browser language does not override the site rule');
   for (const el of d.querySelectorAll('[data-t]')) {
     const key = el.getAttribute('data-t');
-    assert.equal(el.textContent, translate('zh-TW', key), key);
+    assert.equal(el.textContent, translate('en', key), key);
     for (const [code] of LANGUAGES) assert.equal(typeof translate(code, key), 'string', `${code}: ${key}`);
   }
   for (const id of ['view', 'hud', 'vHeight', 'vAgl', 'vSpeed', 'vSink', 'vDistance', 'marker', 'wind', 'popups', 'pauseButton',

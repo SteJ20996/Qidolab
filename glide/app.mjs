@@ -14,7 +14,8 @@ const DRAG_FULL = 110;                       // pixels of sideways drag for full
 const KMH = 3.6, TOUCH_KMH = Math.round(LIMITS.touchSpeed * KMH);
 const BAR_FROM = 6, BAR_TO = 31;             // m/s at the two ends of the speed bar
 const query = new URLSearchParams(location.search);
-const DEBUG = query.get('debug') === '1', ALL_OPEN = query.get('unlock') === 'all';
+const DEBUG = query.get('debug') === '1';
+const ALL_OPEN = query.get('unlock') === 'all' || location.hash === '#unlock-all';   // for looking at every level; never saved
 const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const view = $('view'), hud = $('hud'), menu = $('menu'), touchBox = $('touch'), marker = $('marker');
@@ -45,7 +46,8 @@ const novice = () => Object.keys(save.best).length === 0;      // has not landed
 // ---------------------------------------------------------------------------------------------
 // Words
 
-let language = pickLanguage([query.get('lang'), stored(LOCALE), ...(navigator.languages || [navigator.language])]);
+// As on the rest of the site: the address, then the visitor's saved choice, then the language the page is written in.
+let language = pickLanguage([query.get('lang'), stored(LOCALE), document.documentElement.lang]);
 const t = (key, values) => translate(language, key, values);
 const chinese = () => language.startsWith('zh');
 

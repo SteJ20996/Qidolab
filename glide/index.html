@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="zh-TW">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#16242b">
-  <meta name="description" content="第一人稱低空滑翔遊戲：從山峰起飛，穿過 Kings Canyon 的花崗岩峽谷與巨杉林，減速放平，落在谷底的金色圓圈裡。共五關。">
-  <title>別讓屁股先著地 · Qidolab</title>
+  <meta name="description" content="A first-person low-level gliding game. Launch from a peak, fly a granite canyon and a grove of giant sequoias, then slow down, flatten out and land in the gold ring. Five levels.">
+  <title>Don't Land Butt-First · Qidolab</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="../footer-contact.css">
@@ -19,30 +19,30 @@
 <div id="hud" class="hud" hidden>
   <div class="gauges" role="group">
     <div class="gauge" id="gaugeHeight">
-      <span class="gauge-label" data-t="hud.height">高度</span>
+      <span class="gauge-label" data-t="hud.height">Height</span>
       <span class="gauge-value"><b id="vHeight">0</b><i>m</i></span>
-      <span class="gauge-sub"><span data-t="hud.agl">離地</span> <b id="vAgl">0</b> m</span>
+      <span class="gauge-sub"><span data-t="hud.agl">Above ground</span> <b id="vAgl">0</b> m</span>
     </div>
     <div class="gauge" id="gaugeSpeed">
-      <span class="gauge-label" data-t="hud.speed">速度</span>
+      <span class="gauge-label" data-t="hud.speed">Speed</span>
       <span class="gauge-value"><b id="vSpeed">0</b><i>km/h</i></span>
       <span class="gauge-bar" aria-hidden="true"><span id="speedTick"></span></span>
     </div>
     <div class="gauge" id="gaugeSink">
-      <span class="gauge-label" data-t="hud.sink">下沉率</span>
+      <span class="gauge-label" data-t="hud.sink">Sink</span>
       <span class="gauge-value"><b id="vSink">0.0</b><i>m/s</i></span>
     </div>
     <div class="gauge" id="gaugeDistance">
-      <span class="gauge-label" data-t="hud.toLZ">距落點</span>
+      <span class="gauge-label" data-t="hud.toLZ">To the ring</span>
       <span class="gauge-value"><b id="vDistance">0</b><i>m</i></span>
     </div>
   </div>
-  <button id="pauseButton" class="icon-button" type="button" aria-label="暫停">
+  <button id="pauseButton" class="icon-button" type="button" aria-label="Pause">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
   </button>
   <div id="wind" class="wind" hidden>
     <svg id="windArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5m0 0-5 6m5-6 5 6"/></svg>
-    <span><span id="windLabel">側風</span> <b id="vWind">0</b> km/h</span>
+    <span><span id="windLabel">Crosswind</span> <b id="vWind">0</b> km/h</span>
   </div>
   <div id="marker" class="marker" aria-hidden="true">
     <span class="marker-arrow"></span>
@@ -56,10 +56,10 @@
 
 <div id="touch" class="touch" hidden>
   <div class="touch-steer">
-    <button id="touchLeft" type="button" aria-label="向左轉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button>
-    <button id="touchRight" type="button" aria-label="向右轉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button>
+    <button id="touchLeft" type="button" aria-label="Turn left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button>
+    <button id="touchRight" type="button" aria-label="Turn right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button>
   </div>
-  <button id="touchBrake" type="button" class="touch-brake"><span data-t="brake">煞車</span></button>
+  <button id="touchBrake" type="button" class="touch-brake"><span data-t="brake">Brake</span></button>
 </div>
 
 <main id="menu" class="menu">
@@ -70,50 +70,50 @@
     </a>
     <div class="menu-tools">
       <select id="language" aria-label="Language"></select>
-      <button id="soundButton" type="button" class="tool-button" aria-pressed="true">聲音：開</button>
+      <button id="soundButton" type="button" class="tool-button" aria-pressed="true">Sound: On</button>
     </div>
   </header>
   <div class="menu-body">
     <section class="intro">
       <p class="place" data-t="place">Sequoia / Kings Canyon</p>
-      <h1 data-t="title">別讓屁股先著地</h1>
-      <p class="tagline" data-t="tagline">從山巔起飛，貼著花崗岩峽谷穿過巨杉林，穩穩落進谷底的金圈。</p>
-      <p id="rotateHint" class="rotate" data-t="rotate" hidden>橫著拿視野更寬。</p>
+      <h1 data-t="title">Don't Land Butt-First</h1>
+      <p class="tagline" data-t="tagline">Launch from the summit, skim the granite canyon, thread the giant sequoias and set down in the gold ring on the valley floor.</p>
+      <p id="rotateHint" class="rotate" data-t="rotate" hidden>Turn the phone sideways for a wider view.</p>
     </section>
     <details id="how" class="how">
-      <summary data-t="how">怎麼飛</summary>
+      <summary data-t="how">How to fly</summary>
       <div class="how-text">
-        <p data-t="howGoal">速度太快、下沉太快、轉彎太急都會失控。對準金圈，落地前煞車，把速度壓到時速 40 公里以下、角度放平。</p>
-        <p data-t="howKeys">← → 或 A D 轉向；空白鍵煞車減速；↑ W 壓機頭加速，↓ S 抬機頭減速；P 暫停。</p>
-        <p data-t="howTouch">按住左右鍵轉向，或直接在畫面上左右拖曳；右下角是煞車。</p>
-        <p data-t="howNear">貼著樹冠邊緣掠過有近掠加分，越險越多。</p>
+        <p data-t="howGoal">Too fast, sinking too fast or turning too hard and you lose control. Line up on the gold ring and brake before the ground: under 40 km/h, and flat.</p>
+        <p data-t="howKeys">← → or A D to steer. Space to brake. ↑ W lowers the nose to speed up, ↓ S raises it to slow down. P pauses.</p>
+        <p data-t="howTouch">Hold the left and right buttons to steer, or drag sideways on the view. The brake is bottom right.</p>
+        <p data-t="howNear">Skim the edge of a crown for a near-miss bonus. Closer pays more.</p>
       </div>
     </details>
     <section class="levels" aria-labelledby="chooseTitle">
-      <h2 id="chooseTitle" data-t="choose">選擇關卡</h2>
+      <h2 id="chooseTitle" data-t="choose">Choose a level</h2>
       <ol id="levelList" class="level-list"></ol>
     </section>
   </div>
   <footer class="menu-foot">
-    <span data-t="footer">所有地形、樹木與風聲都在你的裝置上即時生成，進度只存在本機。</span>
-    <a data-privacy-link href="/privacy/?lang=zh-TW">隱私與本機進度</a>
-    <p class="footer-contact"><span data-contact-label>如有問題或建議，請聯絡</span> <a href="mailto:hello@quidence.com">hello@quidence.com</a></p>
+    <span data-t="footer">The terrain, the trees and the wind are all generated on your device. Progress stays on this device.</span>
+    <a data-privacy-link href="/privacy/?lang=en">Privacy and local progress</a>
+    <p class="footer-contact"><span data-contact-label>Questions or feedback? Email</span> <a href="mailto:hello@quidence.com">hello@quidence.com</a></p>
   </footer>
 </main>
 
 <section id="loading" class="veil" hidden role="status">
-  <p data-t="loading">正在生成峽谷…</p>
+  <p data-t="loading">Building the canyon…</p>
   <div class="progress" aria-hidden="true"><span id="progressBar"></span></div>
 </section>
 
 <section id="pause" class="panel-wrap" hidden role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
   <div class="panel small">
-    <h2 id="pauseTitle" data-t="pauseTitle">暫停</h2>
+    <h2 id="pauseTitle" data-t="pauseTitle">Paused</h2>
     <div class="actions column">
-      <button id="resumeButton" type="button" class="primary" data-t="resume">繼續</button>
-      <button id="restartButton" type="button" data-t="restart">重飛</button>
-      <button id="pauseMenuButton" type="button" data-t="toMenu">回選單</button>
-      <button id="pauseSoundButton" type="button" class="quiet" aria-pressed="true">聲音：開</button>
+      <button id="resumeButton" type="button" class="primary" data-t="resume">Resume</button>
+      <button id="restartButton" type="button" data-t="restart">Fly again</button>
+      <button id="pauseMenuButton" type="button" data-t="toMenu">Menu</button>
+      <button id="pauseSoundButton" type="button" class="quiet" aria-pressed="true">Sound: On</button>
     </div>
   </div>
 </section>
@@ -132,16 +132,16 @@
       <dl id="resultStats" class="stats"></dl>
     </div>
     <div class="actions">
-      <button id="againButton" type="button" class="primary" data-t="again">再飛一次</button>
-      <button id="nextButton" type="button" data-t="next" hidden>下一關</button>
-      <button id="resultMenuButton" type="button" data-t="toMenu">回選單</button>
+      <button id="againButton" type="button" class="primary" data-t="again">Fly again</button>
+      <button id="nextButton" type="button" data-t="next" hidden>Next level</button>
+      <button id="resultMenuButton" type="button" data-t="toMenu">Menu</button>
     </div>
   </div>
 </section>
 
 <section id="fatal" class="veil" hidden role="alert">
   <p id="fatalText"></p>
-  <button id="reloadButton" type="button" class="primary" data-t="reload" hidden>重新載入</button>
+  <button id="reloadButton" type="button" class="primary" data-t="reload" hidden>Reload</button>
 </section>
 </body>
 </html>
