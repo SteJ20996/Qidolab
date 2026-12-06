@@ -73,6 +73,20 @@ The five files in `qidoball/` are self-contained static assets. Visitors need no
 
 This release copies the reviewed Echo Court source at commit `3989645d28ea499180ccbda7687d27245526089c`, including the compact racket and reachable back-court baseline. Later game updates should replace the five files together to keep the rendering and physics versions aligned.
 
+## Don't Land Butt-First · 別讓屁股先著地
+
+A first-person, low-altitude gliding game set in a Sequoia / Kings Canyon style landscape, at https://qidolab.com/glide/ once this revision is deployed. The pilot launches from a peak, follows a granite canyon through giant sequoia forest and must land slowly, flat and level inside a gold ring on the valley floor. There are five levels, unlocked one at a time: longer courses (550 m to 1900 m), higher launches, smaller rings and denser forest, with a canyon crosswind and gusts in the later part of levels 4 and 5.
+
+- **Controls.** Keyboard: arrow keys or WASD (left/right turn, up/down lower or raise the nose), Space brakes, P or Esc pauses, R restarts. Touch: left, right and brake buttons, or drag sideways anywhere on the view. Touch has no nose control; levels are landable with steering and the brake alone.
+- **Rules.** Flying too fast, sinking too fast, turning too hard or flying too slowly each end in a short loss of control. Trees, slopes and heavy landings end the flight, and the result names the reason with the flight's figures. A landing counts at no more than 40 km/h over the ground, 3 m/s of sink, a 20° approach and 26° of bank, inside the ring. Passing within 6 m of a trunk or crown scores a near miss, worth more the closer it is; a landing is scored on height in hand, speed control and near misses.
+- **Sound.** Web Audio wind, creek and impact sounds are synthesized in the browser and start only after the first tap or key press. There is no speech, music or recorded audio.
+
+The ten files in `glide/` are self-contained static assets: WebGL 2 with no library, no external runtime service, CDN or remote font, and nothing is sent anywhere. Terrain, trees, light and sound are generated on the device from fixed seeds, so each level is the same canyon for everyone. Unlocked levels, best scores and the sound setting stay in this browser (`localStorage` key `qidolab-glide-v1`). The interface follows the site's four languages and the shared `?lang=` convention.
+
+`glide/engine.mjs` (world generation, flight model, collisions, scoring) and `glide/pilot.mjs` (an autopilot that uses only steering and the brake) have no DOM or WebGL dependency. `npm test` builds all five levels, checks them against the level table, lands each one with the autopilot, and covers the loss-of-control cases, landing verdicts, near-miss scoring, wind, copy completeness in four languages and the rule that no sound exists before a user gesture. Rendering, frame rate on real GPUs, sound on real devices and how hard the levels feel to a person are not covered by these checks and need a look on the deployed preview.
+
+Preview aids: `?unlock=all` opens every level without changing saved progress, `?q=0.5` fixes the render scale (0.25 to 1) instead of adapting it to the frame rate, and `?debug=1` exposes the game state as `window.__glide`.
+
 ## Local preview
 
 From the repository root, run `python3 -m http.server 8080` and open http://localhost:8080/. Use an HTTP server because browsers load the game's ES modules through HTTP.

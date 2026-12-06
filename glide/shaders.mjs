@@ -1,0 +1,445 @@
+// GLSL for the canyon. Light is computed in linear units and tone-mapped in each fragment shader,
+// so the scene needs no off-screen buffers.
+
+const HEAD = `#version 300 es
+precision highp float;
+`;
+
+const COMMON = `
+uniform vec3 uEye;
+uniform vec3 uSun;        // towards the sun
+uniform vec3 uSunColor;
+uniform vec3 uZenith;
+uniform vec3 uHorizon;
+uniform vec3 uAmbient;    // light from the whole sky
+uniform vec4 uFog;        // haze density, haze falloff per metre of height, haze base height, clear-air density
+uniform float uExposure;
+
+float sat(float x) { return clamp(x, 0.0, 1.0); }
+
+vec3 skyGradient(vec3 d) {
+  float t = pow(1.0 - max(d.y, 0.0), 3.4);
+  vec3 c = mix(uZenith, uHorizon, t);
+  float s = max(dot(d, uSun), 0.0);
+  return c + uSunColor * (0.03 * pow(s, 5.0) + 0.10 * pow(s, 40.0));
+}
+
+// Colour after the air between the eye and p: c * k + add.
+void airTerms(vec3 p, out float k, out vec3 add) {
+  vec3 v = p - uEye;
+  float dist = length(v);
+  vec3 d = v / max(dist, 0.001);
+  float mid = 0.5 * (p.y + uEye.y) - uFog.z;
+  float haze = 1.0 - exp(-dist * uFog.x * exp(-max(mid, 0.0) * uFog.y));
+  float air = 1.0 - exp(-dist * uFog.w);
+  float s = max(dot(d, uSun), 0.0);
+  vec3 hazeColor = uHorizon + uSunColor * 0.09 * pow(s, 6.0);
+  vec3 airColor = mix(uZenith, uHorizon, 0.6);
+  k = (1.0 - air) * (1.0 - haze);
+  add = airColor * air * (1.0 - haze) + hazeColor * haze;
+}
+
+vec3 tonemap(vec3 c) {
+  c *= uExposure;
+  c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+  return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+}
+`;
+
+// ---------------------------------------------------------------------------------------------
+// Terrain
+
+export const TERRAIN_VS = HEAD + `
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec4 aNormal;
+layout(location=2) in vec4 aLight;     // sun, sky, forest, meadow
+layout(location=3) in vec2 aRiver;     // distance from the creek's centre line, half-width
+uniform mat4 uViewProj;
+out vec3 vPos;
+out vec3 vNormal;
+out vec4 vLight;
+out vec2 vRiver;
+void main() {
+  vPos = aPos; vNormal = aNormal.xyz; vLight = aLight; vRiver = aRiver;
+  gl_Position = uViewProj * vec4(aPos, 1.0);
+}
+`;
+
+export const TERRAIN_FS = HEAD + COMMON + `
+in vec3 vPos;
+in vec3 vNormal;
+in vec4 vLight;
+in vec2 vRiver;
+uniform sampler2D uNoise;       // tiling: broad noise, second noise, ridges, grain
+uniform sampler2D uLightmap;    // tree shadow, shade under the crowns
+uniform vec4 uLightmapRect;     // x0, z0, 1 / width, 1 / depth
+uniform vec4 uLZ;               // x, z, radius, glow
+uniform vec4 uShadow;           // glider shadow: x, z, heading, softness
+uniform float uShadowStrength;
+uniform float uTime;
+uniform vec2 uLines;            // snow line, tree line
+out vec4 outColor;
+
+vec3 bump(vec3 N, vec3 p, float h, float strength) {
+  vec3 dpdx = dFdx(p), dpdy = dFdy(p);
+  float dhdx = dFdx(h), dhdy = dFdy(h);
+  vec3 r1 = cross(dpdy, N), r2 = cross(N, dpdx);
+  float det = dot(dpdx, r1);
+  vec3 grad = sign(det) * (dhdx * r1 + dhdy * r2) * strength;
+  // the steepest dents are eased off: a pixel-wide one would otherwise flip from lit to black
+  float area = max(abs(det), 1e-12);
+  grad /= 1.0 + 0.6 * length(grad) / area;
+  return normalize(area * N - grad);
+}
+
+// The pattern is turned away from the canyon's axis: seen end-on along its own grid, noise lines up in stripes.
+const mat2 TURN = mat2(0.8, 0.6, -0.6, 0.8);
+
+// Noise laid on a cliff from the side: once for faces that look along x, once for those that look along z.
+vec4 cliff(vec3 q, vec2 scale, vec2 shift, vec2 share, float soften) {
+  return share.x * texture(uNoise, TURN * (q.zy * scale) + shift, soften) + share.y * texture(uNoise, TURN * (q.xy * scale) + shift, soften);
+}
+
+void main() {
+  vec3 N0 = normalize(vNormal);
+  vec3 toEye = uEye - vPos;
+  float dist = length(toEye);
+  vec3 V = toEye / dist;
+  vec2 p = vPos.xz;
+
+  // Metres of ground under one pixel, along the longer side. Detail finer than that would only shimmer,
+  // on a far slope or on a wall seen edge-on, so each scale of detail fades out by this measure.
+  float footprint = max(length(dFdx(vPos)), length(dFdy(vPos)));
+  float fineFade = 1.0 - smoothstep(0.05, 0.4, footprint), midFade = 1.0 - smoothstep(0.4, 1.8, footprint);
+  float broadFade = 1.0 - smoothstep(2.0, 8.0, footprint);
+
+  // Level ground is textured from above and cliffs from the side, so nothing is smeared down a wall.
+  vec3 face = N0 * N0;
+  face *= face;
+  face /= face.x + face.y + face.z;
+  vec2 top = TURN * p;
+  vec4 nMacro = texture(uNoise, top / 437.0);
+  vec2 warp = nMacro.rg * 0.07;
+  // On a wall the middle scale is drawn out sideways, into ledges and joints. It is read one step softer than
+  // the screen could show: it shapes the relief, and relief a pixel wide only glitters.
+  vec4 nMid = face.y * texture(uNoise, top / 53.0 + warp, 1.0) + cliff(vPos, vec2(1.0 / 96.0, 1.0 / 36.0), warp, face.xz, 1.0);
+  nMid = mix(vec4(0.5), nMid, broadFade);
+  vec4 nFine = face.y * texture(uNoise, top / 6.7) + cliff(vPos, vec2(1.0 / 6.7), vec2(0.0), face.xz, 0.0);
+  float slope = 1.0 - N0.y;
+  float forest = vLight.b, meadow = vLight.a;
+
+  // --- what the ground is made of
+  float rock = smoothstep(0.15, 0.33, slope + (nMid.r - 0.5) * 0.14);
+  float near = 1.0 - smoothstep(500.0, 1500.0, dist);
+  vec3 granite = mix(vec3(0.235, 0.24, 0.255), vec3(0.37, 0.34, 0.295), smoothstep(0.25, 0.75, nMacro.g));
+  granite *= 0.74 + 0.52 * nMid.g;
+  // water stains run straight down the steep faces; joints and grain break up the slabs
+  float steep = smoothstep(0.26, 0.6, slope);
+  float streak = cliff(vPos, vec2(1.0 / 17.0, 1.0 / 260.0), vec2(0.0), face.xz / max(face.x + face.z, 0.001), 0.0).r;
+  granite = mix(granite, vec3(0.105, 0.098, 0.095), smoothstep(0.5, 0.74, streak) * steep * 0.72 * near);
+  granite = mix(granite, vec3(0.52, 0.49, 0.44), smoothstep(0.62, 0.84, 1.0 - streak) * steep * 0.35 * near);
+  float crack = smoothstep(0.80, 0.98, nMid.b) * midFade;
+  granite *= (1.0 - 0.55 * crack) * (0.82 + 0.36 * mix(0.5, nFine.a, fineFade));
+
+  vec3 talus = vec3(0.30, 0.29, 0.275) * (0.45 + 1.0 * nFine.b) * (0.75 + 0.5 * nMid.g);
+
+  vec3 duff = mix(vec3(0.115, 0.07, 0.042), vec3(0.19, 0.125, 0.07), nFine.r);
+  duff = mix(duff, vec3(0.045, 0.085, 0.028), smoothstep(0.5, 0.7, nMid.r) * 0.75);
+  vec3 grass = mix(vec3(0.075, 0.125, 0.034), vec3(0.215, 0.205, 0.075), smoothstep(0.3, 0.78, nMid.g * 0.55 + nMacro.r * 0.45));
+  grass *= 0.7 + 0.6 * nFine.g;
+  vec3 dry = mix(vec3(0.20, 0.165, 0.115), vec3(0.34, 0.32, 0.275), smoothstep(0.35, 0.7, nMid.r));
+  dry = mix(dry, vec3(0.05, 0.075, 0.032), smoothstep(0.52, 0.68, nMid.g) * 0.8);
+  vec3 soil = mix(dry, duff, smoothstep(0.04, 0.38, forest));
+  soil = mix(soil, grass, meadow);
+
+  vec3 albedo = mix(soil, talus, smoothstep(0.09, 0.2, slope) * (1.0 - 0.6 * meadow));
+  albedo = mix(albedo, granite, rock);
+
+  // Far slopes are forested in paint; the real trees stand closer in.
+  float canopy = smoothstep(0.36, 0.52, nMacro.r * 0.55 + nMid.g * 0.45) * (1.0 - smoothstep(0.16, 0.42, slope));
+  canopy *= smoothstep(650.0, 1300.0, dist) * (1.0 - smoothstep(uLines.y - 220.0, uLines.y + 120.0, vPos.y + (nMacro.r - 0.5) * 260.0));
+  albedo = mix(albedo, vec3(0.022, 0.042, 0.022) * (0.6 + 0.8 * nMid.r), canopy * 0.94);
+  float snow = smoothstep(uLines.x, uLines.x + 320.0, vPos.y + (nMacro.g - 0.5) * 420.0) * (1.0 - smoothstep(0.38, 0.66, slope + (nMid.r - 0.5) * 0.2));
+  albedo = mix(albedo, vec3(0.80, 0.84, 0.90), snow);
+
+  // --- creek: cobble bars, then water
+  float edge = abs(vRiver.x) - vRiver.y + (nMid.r - 0.5) * 2.2;
+  float level = 1.0 - smoothstep(0.05, 0.16, slope);
+  albedo = mix(albedo, vec3(0.31, 0.30, 0.275) * (0.5 + 0.9 * nFine.b), smoothstep(3.2, 0.4, edge) * level * 0.85);
+  float water = smoothstep(0.3, -0.3, edge) * level;
+
+  // --- landing zone: mown grass and a painted ring
+  float dl = distance(p, uLZ.xy);
+  float inside = smoothstep(uLZ.z + 0.5, uLZ.z - 1.5, dl);
+  albedo = mix(albedo, vec3(0.135, 0.185, 0.055) * (0.8 + 0.4 * nFine.g), inside * 0.8);
+
+  // --- light
+  // Relief finer than a pixel is already faded out; cracks are cut into the rock.
+  float relief = nMid.r * 0.6 * midFade * mix(0.5, 1.8, rock) - 0.3 * crack * rock + (nFine.b * mix(0.1, 0.24, rock) + nFine.r * 0.1) * fineFade;
+  vec3 N = bump(N0, vPos, relief, mix(0.9, 1.4, rock) * (1.0 - snow * 0.7));
+  vec2 luv = (p - uLightmapRect.xy) * uLightmapRect.zw;
+  vec2 lm = vec2(1.0);
+  if (luv.x > 0.0 && luv.x < 1.0 && luv.y > 0.0 && luv.y < 1.0) lm = texture(uLightmap, luv).rg;
+  float treeSun = smoothstep(0.28, 0.72, lm.r + (nFine.g - 0.5) * 0.7 * (1.0 - abs(lm.r * 2.0 - 1.0)));
+
+  // the glider's own shadow
+  vec2 q = p - uShadow.xy;
+  float cs = cos(uShadow.z), sn = sin(uShadow.z);
+  vec2 l = vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs);
+  float ax = abs(l.x);
+  float sd = max(max(l.y - (1.5 - 0.62 * ax), (-1.05 + 0.1 * ax) - l.y), ax - 4.3);
+  float own = smoothstep(uShadow.w, -uShadow.w, sd) * uShadowStrength;
+
+  float sunVis = vLight.r * treeSun * (1.0 - own);
+  float ndl = max(dot(N, uSun), 0.0);
+  vec3 direct = uSunColor * ndl * sunVis;
+  vec3 ambient = uAmbient * (0.55 + 0.45 * N.y) * (0.22 + 0.78 * vLight.g) * (0.5 + 0.5 * lm.g) * (1.0 - 0.35 * own);
+  vec3 bounce = uSunColor * vec3(0.060, 0.052, 0.042) * (1.3 - N.y) * (0.4 + 0.6 * vLight.g);
+  vec3 c = albedo * (direct + ambient + bounce);
+
+  // --- water surface
+  vec2 f1 = vec2(p.x * 0.09, p.y * 0.031 - uTime * 0.11), f2 = vec2(p.x * 0.21 + 0.4, p.y * 0.066 - uTime * 0.19);
+  float r1 = texture(uNoise, f1).r, r2 = texture(uNoise, f2).g;
+  if (water > 0.0) {
+    float depth = sat(-edge / max(vRiver.y, 1.0));
+    vec3 Nw = normalize(vec3((r1 - 0.5) * 0.5, 1.0, (r2 - 0.5) * 0.5));
+    float fres = 0.03 + 0.97 * pow(1.0 - max(dot(Nw, V), 0.0), 5.0);
+    vec3 body = mix(vec3(0.085, 0.20, 0.145), vec3(0.015, 0.085, 0.075), depth) * (uSunColor * 0.22 * sunVis + uAmbient * 0.8);
+    vec3 refl = skyGradient(reflect(-V, Nw)) * (0.35 + 0.65 * vLight.g);
+    vec3 wc = mix(body, refl, fres);
+    float foam = smoothstep(0.60, 0.74, r1 * 0.55 + r2 * 0.45 + (1.0 - depth) * 0.10);
+    wc = mix(wc, vec3(0.80, 0.86, 0.86) * (uSunColor * 0.26 * sunVis + uAmbient * 0.55), foam * 0.8);
+    wc += uSunColor * pow(max(dot(reflect(-uSun, Nw), V), 0.0), 220.0) * sunVis * 1.6;
+    c = mix(c, wc, water);
+  }
+
+  // --- the ring
+  float w = 0.5 + dist * 0.0055;
+  float ring = smoothstep(w, w * 0.4, abs(dl - (uLZ.z - w)));
+  float mark = max(smoothstep(w * 0.7, w * 0.25, abs(dl - uLZ.z * 0.5)) * 0.75, smoothstep(1.3 + w, 0.8 + w * 0.5, dl));
+  float gold = max(ring, mark * inside);
+  vec3 paint = vec3(1.0, 0.70, 0.085);
+  c = mix(c, paint * (direct * 0.28 + ambient * 0.55 + 0.34 + 0.16 * uLZ.w), gold);
+
+  float k; vec3 add;
+  airTerms(vPos, k, add);
+  outColor = vec4(tonemap(c * k + add), 1.0);
+}
+`;
+
+// ---------------------------------------------------------------------------------------------
+// Sky
+
+export const SKY_VS = HEAD + `
+layout(location=0) in vec2 aPos;
+out vec2 vNdc;
+void main() { vNdc = aPos; gl_Position = vec4(aPos, 1.0, 1.0); }
+`;
+
+export const SKY_FS = HEAD + COMMON + `
+in vec2 vNdc;
+uniform vec3 uCamR;
+uniform vec3 uCamU;
+uniform vec3 uCamF;
+uniform sampler2D uNoise;
+uniform float uTime;
+out vec4 outColor;
+void main() {
+  vec3 d = normalize(uCamF + vNdc.x * uCamR + vNdc.y * uCamU);
+  vec3 c = skyGradient(d);
+  float s = dot(d, uSun);
+  c += uSunColor * 5.0 * smoothstep(0.99988, 0.99996, s);
+  // fair-weather cloud, thin and high
+  vec2 cuv = d.xz / (max(d.y, 0.0) + 0.16);
+  float n = texture(uNoise, cuv * 0.085 + uTime * vec2(0.0005, 0.00017)).r * 0.6 + texture(uNoise, cuv * 0.27 + vec2(0.37, 0.11)).g * 0.4;
+  float cover = smoothstep(0.53, 0.72, n) * smoothstep(0.015, 0.14, d.y);
+  vec3 cloud = mix(uHorizon * 1.05, vec3(0.93) + uSunColor * 0.06, smoothstep(0.55, 0.85, n));
+  c = mix(c, cloud, cover * 0.78);
+  if (d.y < 0.0) c = mix(c, uHorizon, sat(-d.y * 6.0));
+  outColor = vec4(tonemap(c), 1.0);
+}
+`;
+
+// ---------------------------------------------------------------------------------------------
+// Trees: a real trunk and a crown made of foliage clumps that turn to face the eye.
+
+const TREE_INSTANCE = `
+layout(location=4) in vec4 iA;         // x, y, z, yaw
+layout(location=5) in vec4 iB;         // height, crown radius, tint, sun on the crown
+layout(location=6) in vec4 iC;         // crown base (fraction of height), sun at the foot, type, trunk radius
+`;
+
+export const TRUNK_VS = HEAD + COMMON + TREE_INSTANCE + `
+layout(location=0) in vec2 aRing;      // angle, fraction of height
+uniform mat4 uViewProj;
+out vec3 vNormal;
+out vec4 vBark;                        // around, up, fraction of height, type
+out vec4 vShade;                       // sun, ambient, tint, -
+out vec4 vAir;
+void main() {
+  float t = aRing.y, H = iB.x, a = aRing.x + iA.w;
+  float r = iC.w * (1.0 - 0.72 * t) * (1.0 + 0.4 * exp(-t / 0.035)) * (1.0 - smoothstep(0.84, 1.0, t));
+  vec3 radial = vec3(cos(a), 0.0, sin(a));
+  vec3 pos = iA.xyz + radial * r + vec3(0.0, t * H, 0.0);
+  vNormal = normalize(radial + vec3(0.0, 0.5 * exp(-t / 0.035), 0.0));
+  vBark = vec4(aRing.x * iC.w, t * H, t, iC.z);
+  float up = smoothstep(0.03, max(iC.x, 0.08), t);
+  vShade = vec4(mix(iC.y * 0.8, iB.w, up), mix(0.42 + 0.3 * iC.y, 0.75, up), iB.z, 0.0);
+  float k; vec3 add;
+  airTerms(pos, k, add);
+  vAir = vec4(add, k);
+  gl_Position = uViewProj * vec4(pos, 1.0);
+}
+`;
+
+export const TRUNK_FS = HEAD + COMMON + `
+in vec3 vNormal;
+in vec4 vBark;
+in vec4 vShade;
+in vec4 vAir;
+uniform sampler2D uNoise;
+out vec4 outColor;
+void main() {
+  vec3 N = normalize(vNormal);
+  float fibre = texture(uNoise, vec2(vBark.x * 0.42, vBark.y * 0.021)).r;
+  float furrow = texture(uNoise, vec2(vBark.x * 1.45, vBark.y * 0.075)).b;
+  float grain = texture(uNoise, vec2(vBark.x * 3.1, vBark.y * 0.9)).a;
+  float giant = step(vBark.w, 0.5);
+  vec3 base = mix(vec3(0.085, 0.068, 0.055), vec3(0.185, 0.078, 0.040), giant);
+  vec3 ridge = mix(vec3(0.165, 0.145, 0.125), vec3(0.315, 0.155, 0.082), giant);
+  vec3 albedo = mix(base, ridge, smoothstep(0.42, 0.7, fibre));
+  albedo *= (1.0 - 0.62 * smoothstep(0.72, 0.95, furrow)) * (0.82 + 0.36 * grain) * (0.86 + 0.28 * vShade.z);
+  // moss and soot low on the trunk
+  albedo = mix(albedo, albedo * vec3(0.5, 0.52, 0.42), (1.0 - smoothstep(0.0, 0.07, vBark.z)) * 0.6);
+  N = normalize(N + vec3(fibre - 0.5, 0.0, furrow - 0.5) * 0.5);
+  float ndl = max(dot(N, uSun), 0.0);
+  vec3 c = albedo * (uSunColor * ndl * vShade.x + uAmbient * vShade.y * (0.55 + 0.45 * N.y + 0.25));
+  outColor = vec4(tonemap(c * vAir.a + vAir.rgb), 1.0);
+}
+`;
+
+export const CROWN_VS = HEAD + COMMON + TREE_INSTANCE + `
+layout(location=0) in vec3 aOffset;    // across (crown radii), along the crown 0..1, across
+layout(location=1) in vec2 aCorner;
+layout(location=2) in vec4 aSprite;    // half-size (crown radii), aspect, atlas cell, random
+uniform mat4 uViewProj;
+out vec2 vUV;
+out vec2 vLocal;
+out vec4 vLit;                         // sun along the sprite's right, up and towards the eye; crown shading
+out vec4 vShade;                       // ambient, sun, -, -
+out vec3 vAlbedo;
+out vec4 vAir;
+void main() {
+  float cy = cos(iA.w), sy = sin(iA.w);
+  vec2 off = vec2(aOffset.x * cy - aOffset.z * sy, aOffset.x * sy + aOffset.z * cy);
+  float H = iB.x, rC = iB.y, cb = iC.x;
+  vec3 centre = iA.xyz + vec3(off.x * rC, (cb + aOffset.y * (1.0 - cb)) * H, off.y * rC);
+  vec3 toEye = uEye - centre;
+  float dist = length(toEye);
+  toEye /= dist;
+  vec3 right = normalize(vec3(-toEye.z, 0.0, toEye.x) + vec3(1e-5, 0.0, 0.0));
+  vec3 up = cross(right, toEye);
+  float halfSize = aSprite.x * rC;
+  vec3 pos = centre + right * (aCorner.x * halfSize) + up * (aCorner.y * halfSize * aSprite.y);
+  gl_Position = uViewProj * vec4(pos, 1.0);
+
+  float cell = aSprite.z, flip = aSprite.w > 0.5 ? 1.0 : -1.0;
+  vLocal = vec2(aCorner.x * flip, -aCorner.y);
+  vUV = vec2(mod(cell, 2.0), floor(cell / 2.0)) * 0.5 + (vLocal * 0.5 + 0.5) * 0.5;
+
+  vec3 crownN = normalize(vec3(off.x, 0.35 + 0.9 * (aOffset.y - 0.45), off.y));
+  float wrap = sat((dot(crownN, uSun) + 0.4) / 1.4);
+  float rho = length(aOffset.xz);
+  float ao = (0.42 + 0.58 * smoothstep(0.0, 0.55, rho)) * (0.55 + 0.45 * aOffset.y);
+  vLit = vec4(dot(uSun, right), dot(uSun, up), dot(uSun, toEye), wrap);
+  vShade = vec4(ao, mix(iC.y * 0.85, iB.w, smoothstep(0.0, 0.45, aOffset.y)), 0.0, 0.0);
+  vec3 green = iC.z < 0.5 ? vec3(0.048, 0.088, 0.032) : iC.z < 1.5 ? vec3(0.034, 0.070, 0.034) : vec3(0.055, 0.100, 0.036);
+  vAlbedo = green * (0.8 + 0.45 * iB.z) * (0.88 + 0.24 * aSprite.w);
+  float k; vec3 add;
+  airTerms(centre, k, add);
+  vAir = vec4(add, k);
+}
+`;
+
+export const CROWN_FS = HEAD + COMMON + `
+in vec2 vUV;
+in vec2 vLocal;
+in vec4 vLit;
+in vec4 vShade;
+in vec3 vAlbedo;
+in vec4 vAir;
+uniform sampler2D uFoliage;            // albedo variation, light from above, depth; premultiplied
+uniform float uCoverage;
+out vec4 outColor;
+void main() {
+  vec4 t = texture(uFoliage, vUV);
+  if (t.a < 0.32) discard;
+  vec3 d = t.rgb / t.a;
+  vec3 n = normalize(vec3(vLocal.x * 0.85, 0.25 - vLocal.y * 0.85, 0.7));
+  float nl = n.x * vLit.x + n.y * vLit.y + n.z * vLit.z;
+  float diffuse = mix(vLit.w, sat(nl * 0.6 + 0.4), 0.5) * (0.45 + 1.0 * d.g) * (0.55 + 0.45 * d.b);
+  float through = pow(sat(-vLit.z), 2.0) * (1.0 - 0.7 * d.b) * 0.55;
+  vec3 albedo = vAlbedo * (0.5 + 0.8 * d.r);
+  vec3 c = albedo * (uSunColor * diffuse * vShade.y + uAmbient * vShade.x * (0.3 + 0.7 * d.b) * (0.7 + 0.5 * d.g));
+  c += albedo * uSunColor * vec3(1.15, 1.25, 0.45) * through * vShade.y;
+  float a = uCoverage > 0.5 ? sat((t.a - 0.32) / max(fwidth(t.a), 0.03) + 0.5) : 1.0;
+  outColor = vec4(tonemap(c * vAir.a + vAir.rgb), a);
+}
+`;
+
+// ---------------------------------------------------------------------------------------------
+// The glider around the pilot: control bar, gloves, and the nose of the wing overhead.
+
+export const FRAME_VS = HEAD + `
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNormal;
+layout(location=2) in vec3 aMat;       // material, u, v
+uniform vec4 uProj;                    // x scale, y scale, depth a, depth b
+uniform vec4 uPose;                    // shift x, y, z; roll
+uniform float uStretch;                // 1, or more on a tall screen to lift the wing out of the view
+out vec3 vNormal;
+out vec3 vView;
+out vec3 vMat;
+void main() {
+  float c = cos(uPose.w), s = sin(uPose.w);
+  vec3 p = vec3(aPos.x, aPos.y * uStretch, aPos.z) + uPose.xyz;
+  p = vec3(p.x * c + p.y * s, -p.x * s + p.y * c, p.z);
+  vNormal = vec3(aNormal.x * c + aNormal.y * s, -aNormal.x * s + aNormal.y * c, aNormal.z);
+  vView = p; vMat = aMat;
+  gl_Position = vec4(p.x * uProj.x, p.y * uProj.y, p.z * uProj.z + uProj.w, p.z);
+}
+`;
+
+export const FRAME_FS = HEAD + `
+in vec3 vNormal;
+in vec3 vView;
+in vec3 vMat;
+uniform vec3 uSunView;                 // sun direction in the eye's frame
+uniform vec3 uSunColor;
+uniform vec3 uAmbient;
+uniform float uExposure;
+uniform float uShade;                  // 0 in tree or cliff shadow, 1 in the sun
+out vec4 outColor;
+void main() {
+  vec3 N = normalize(vNormal), V = normalize(-vView);
+  if (dot(N, V) < 0.0) N = -N;
+  float m = vMat.x;
+  vec3 albedo; float gloss = 0.0;
+  if (m < 0.5) { albedo = vec3(0.30, 0.31, 0.33); gloss = 0.9; }                       // alloy tube
+  else if (m < 1.5) { albedo = vec3(0.022, 0.022, 0.026); gloss = 0.15; }              // grip and glove
+  else if (m < 2.5) {                                                                  // sail, seen from below
+    float panel = step(0.72, vMat.y), rib = 1.0 - 0.25 * smoothstep(0.035, 0.0, abs(fract(vMat.y * 7.0) - 0.5) - 0.44);
+    albedo = mix(vec3(0.62, 0.61, 0.57), vec3(0.62, 0.15, 0.045), panel) * rib;
+    albedo = mix(albedo, vec3(0.05, 0.05, 0.06), step(vMat.z, 0.045));
+  } else if (m < 3.5) { albedo = vec3(0.028, 0.040, 0.062); }                           // sleeve
+  else { albedo = vec3(0.30, 0.31, 0.33); gloss = 0.5; }                               // wire
+  float ndl = max(dot(N, uSunView), 0.0);
+  vec3 c = albedo * (uSunColor * ndl * uShade + uAmbient * (0.75 + 0.25 * N.y));
+  if (m > 1.5 && m < 2.5) c = albedo * (uSunColor * (0.16 + 0.22 * uShade) + uAmbient * 0.5);    // light through the cloth
+  vec3 Hh = normalize(uSunView + V);
+  c += uSunColor * gloss * 0.35 * pow(max(dot(N, Hh), 0.0), 48.0) * uShade;
+  c *= uExposure;
+  c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+  outColor = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+}
+`;

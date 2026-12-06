@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#16242b">
+  <meta name="description" content="第一人稱低空滑翔遊戲：從山峰起飛，穿過 Kings Canyon 的花崗岩峽谷與巨杉林，減速放平，落在谷底的金色圓圈裡。共五關。">
+  <title>別讓屁股先著地 · Qidolab</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="../footer-contact.css">
+  <script type="module" src="app.mjs"></script>
+  <script type="module" src="../footer-contact.mjs"></script>
+</head>
+<body>
+<canvas id="view" aria-hidden="true"></canvas>
+<div id="flash" class="flash" aria-hidden="true"></div>
+
+<div id="hud" class="hud" hidden>
+  <div class="gauges" role="group">
+    <div class="gauge" id="gaugeHeight">
+      <span class="gauge-label" data-t="hud.height">高度</span>
+      <span class="gauge-value"><b id="vHeight">0</b><i>m</i></span>
+      <span class="gauge-sub"><span data-t="hud.agl">離地</span> <b id="vAgl">0</b> m</span>
+    </div>
+    <div class="gauge" id="gaugeSpeed">
+      <span class="gauge-label" data-t="hud.speed">速度</span>
+      <span class="gauge-value"><b id="vSpeed">0</b><i>km/h</i></span>
+      <span class="gauge-bar" aria-hidden="true"><span id="speedTick"></span></span>
+    </div>
+    <div class="gauge" id="gaugeSink">
+      <span class="gauge-label" data-t="hud.sink">下沉率</span>
+      <span class="gauge-value"><b id="vSink">0.0</b><i>m/s</i></span>
+    </div>
+    <div class="gauge" id="gaugeDistance">
+      <span class="gauge-label" data-t="hud.toLZ">距落點</span>
+      <span class="gauge-value"><b id="vDistance">0</b><i>m</i></span>
+    </div>
+  </div>
+  <button id="pauseButton" class="icon-button" type="button" aria-label="暫停">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+  </button>
+  <div id="wind" class="wind" hidden>
+    <svg id="windArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5m0 0-5 6m5-6 5 6"/></svg>
+    <span><span id="windLabel">側風</span> <b id="vWind">0</b> km/h</span>
+  </div>
+  <div id="marker" class="marker" aria-hidden="true">
+    <span class="marker-arrow"></span>
+    <span class="marker-ring"></span>
+    <span id="markerText" class="marker-text"></span>
+  </div>
+  <p id="alert" class="alert" role="status" aria-live="assertive"></p>
+  <div id="popups" class="popups" aria-hidden="true"></div>
+  <p id="prompt" class="prompt" hidden><b id="promptMain"></b><span id="promptHint"></span><span id="promptGoal"></span></p>
+</div>
+
+<div id="touch" class="touch" hidden>
+  <div class="touch-steer">
+    <button id="touchLeft" type="button" aria-label="向左轉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button>
+    <button id="touchRight" type="button" aria-label="向右轉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button>
+  </div>
+  <button id="touchBrake" type="button" class="touch-brake"><span data-t="brake">煞車</span></button>
+</div>
+
+<main id="menu" class="menu">
+  <header class="menu-head">
+    <a class="brand" href="/" data-home aria-label="Qidolab">
+      <svg width="26" height="30" viewBox="0 0 32 36" aria-hidden="true"><circle cx="13" cy="13" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="13" cy="13" r="5.8" fill="none" stroke="currentColor" stroke-width=".8"/><path d="M19.5 20 28 30" stroke="currentColor" stroke-width="3.8" stroke-linecap="round"/></svg>
+      <span>qidolab<span class="brand-dot">.</span></span>
+    </a>
+    <div class="menu-tools">
+      <select id="language" aria-label="Language"></select>
+      <button id="soundButton" type="button" class="tool-button" aria-pressed="true">聲音：開</button>
+    </div>
+  </header>
+  <div class="menu-body">
+    <section class="intro">
+      <p class="place" data-t="place">Sequoia / Kings Canyon</p>
+      <h1 data-t="title">別讓屁股先著地</h1>
+      <p class="tagline" data-t="tagline">從山巔起飛，貼著花崗岩峽谷穿過巨杉林，穩穩落進谷底的金圈。</p>
+      <p id="rotateHint" class="rotate" data-t="rotate" hidden>橫著拿視野更寬。</p>
+    </section>
+    <details id="how" class="how">
+      <summary data-t="how">怎麼飛</summary>
+      <div class="how-text">
+        <p data-t="howGoal">速度太快、下沉太快、轉彎太急都會失控。對準金圈，落地前煞車，把速度壓到時速 40 公里以下、角度放平。</p>
+        <p data-t="howKeys">← → 或 A D 轉向；空白鍵煞車減速；↑ W 壓機頭加速，↓ S 抬機頭減速；P 暫停。</p>
+        <p data-t="howTouch">按住左右鍵轉向，或直接在畫面上左右拖曳；右下角是煞車。</p>
+        <p data-t="howNear">貼著樹冠邊緣掠過有近掠加分，越險越多。</p>
+      </div>
+    </details>
+    <section class="levels" aria-labelledby="chooseTitle">
+      <h2 id="chooseTitle" data-t="choose">選擇關卡</h2>
+      <ol id="levelList" class="level-list"></ol>
+    </section>
+  </div>
+  <footer class="menu-foot">
+    <span data-t="footer">所有地形、樹木與風聲都在你的裝置上即時生成，進度只存在本機。</span>
+    <a data-privacy-link href="/privacy/?lang=zh-TW">隱私與本機進度</a>
+    <p class="footer-contact"><span data-contact-label>如有問題或建議，請聯絡</span> <a href="mailto:hello@quidence.com">hello@quidence.com</a></p>
+  </footer>
+</main>
+
+<section id="loading" class="veil" hidden role="status">
+  <p data-t="loading">正在生成峽谷…</p>
+  <div class="progress" aria-hidden="true"><span id="progressBar"></span></div>
+</section>
+
+<section id="pause" class="panel-wrap" hidden role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+  <div class="panel small">
+    <h2 id="pauseTitle" data-t="pauseTitle">暫停</h2>
+    <div class="actions column">
+      <button id="resumeButton" type="button" class="primary" data-t="resume">繼續</button>
+      <button id="restartButton" type="button" data-t="restart">重飛</button>
+      <button id="pauseMenuButton" type="button" data-t="toMenu">回選單</button>
+      <button id="pauseSoundButton" type="button" class="quiet" aria-pressed="true">聲音：開</button>
+    </div>
+  </div>
+</section>
+
+<section id="result" class="panel-wrap" hidden role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+  <div class="panel result">
+    <div class="result-head">
+      <p id="resultKicker" class="kicker"></p>
+      <h2 id="resultTitle"></h2>
+      <p id="resultDetail" class="detail"></p>
+      <div id="resultStars" class="stars" hidden></div>
+      <p id="resultNote" class="note" hidden></p>
+    </div>
+    <div class="result-data">
+      <dl id="resultScore" class="score" hidden></dl>
+      <dl id="resultStats" class="stats"></dl>
+    </div>
+    <div class="actions">
+      <button id="againButton" type="button" class="primary" data-t="again">再飛一次</button>
+      <button id="nextButton" type="button" data-t="next" hidden>下一關</button>
+      <button id="resultMenuButton" type="button" data-t="toMenu">回選單</button>
+    </div>
+  </div>
+</section>
+
+<section id="fatal" class="veil" hidden role="alert">
+  <p id="fatalText"></p>
+  <button id="reloadButton" type="button" class="primary" data-t="reload" hidden>重新載入</button>
+</section>
+</body>
+</html>

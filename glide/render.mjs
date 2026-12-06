@@ -1,0 +1,576 @@
+// WebGL2 renderer for the canyon: terrain, sky, sequoias and the glider around the pilot.
+// Everything is generated here; there are no image or model files.
+
+import { TAU, TREE_STRIDE, TREE_ARCHETYPES, archetypeIndex, crownProfile, clamp, lerp, smoothstep, mulberry32 } from './engine.mjs';
+import * as GLSL from './shaders.mjs';
+
+const NEAR = 0.4, FAR = 18000;
+const NEAR_TREES = [300, 210, 150];          // within this distance a tree gets its full crown, by type
+const LAST_TREES = [1e9, 4600, 2400];        // beyond this it is not drawn
+const INSTANCE_FLOATS = 12;
+
+// ---------------------------------------------------------------------------------------------
+// GL helpers
+
+function program(gl, vs, fs, samplers = []) {
+  const p = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, source);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('Shader: ' + gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+    gl.deleteShader(s);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('Program: ' + gl.getProgramInfoLog(p));
+  const cache = new Map();
+  const u = name => { let l = cache.get(name); if (l === undefined) { l = gl.getUniformLocation(p, name); cache.set(name, l); } return l; };
+  gl.useProgram(p);
+  samplers.forEach((name, unit) => gl.uniform1i(u(name), unit));
+  return { p, u };
+}
+
+function buffer(gl, target, data, usage = gl.STATIC_DRAW) {
+  const b = gl.createBuffer();
+  gl.bindBuffer(target, b);
+  gl.bufferData(target, data, usage);
+  return b;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Generated textures
+
+/** Tiling noise: broad fbm, a second fbm, ridges, fine grain. */
+function noisePixels(size) {
+  const rnd = mulberry32(9001), G = 64, table = G * G * 4;
+  const gx = new Float32Array(table), gy = new Float32Array(table);
+  for (let i = 0; i < table; i++) { const a = rnd() * TAU; gx[i] = Math.cos(a); gy[i] = Math.sin(a); }
+  const pn = (x, y, per, ch) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const x0 = xi % per, x1 = (x0 + 1) % per, y0 = yi % per, y1 = (y0 + 1) % per;
+    const i00 = (y0 * G + x0) * 4 + ch, i10 = (y0 * G + x1) * 4 + ch, i01 = (y1 * G + x0) * 4 + ch, i11 = (y1 * G + x1) * 4 + ch;
+    const a = gx[i00] * xf + gy[i00] * yf, b = gx[i10] * (xf - 1) + gy[i10] * yf;
+    const c = gx[i01] * xf + gy[i01] * (yf - 1), d = gx[i11] * (xf - 1) + gy[i11] * (yf - 1);
+    const top = a + (b - a) * u;
+    return (top + (c + (d - c) * u - top) * v) * 1.5;
+  };
+  const fbm = (fx, fy, base, octaves, ch) => {
+    let sum = 0, amp = 1, norm = 0;
+    for (let o = 0, per = base; o < octaves; o++, per *= 2) { sum += amp * pn(fx * per, fy * per, per, ch); norm += amp; amp *= 0.5; }
+    return sum / norm;
+  };
+  const ridged = (fx, fy, base, octaves, ch) => {
+    let sum = 0, amp = 1, norm = 0;
+    for (let o = 0, per = base; o < octaves; o++, per *= 2) { const n = 1 - Math.abs(pn(fx * per, fy * per, per, ch)); sum += amp * n * n; norm += amp; amp *= 0.5; }
+    return sum / norm;
+  };
+  const px = new Uint8Array(size * size * 4), byte = v => Math.round(255 * clamp(v, 0, 1));
+  for (let j = 0, o = 0; j < size; j++) {
+    for (let i = 0; i < size; i++, o += 4) {
+      const fx = i / size, fy = j / size;
+      px[o] = byte(0.5 + 1.15 * fbm(fx, fy, 4, 5, 0));
+      px[o + 1] = byte(0.5 + 1.15 * fbm(fx, fy, 8, 4, 1));
+      px[o + 2] = byte(ridged(fx, fy, 4, 4, 2));
+      px[o + 3] = byte(0.5 + 1.25 * fbm(fx, fy, 16, 3, 3));
+    }
+  }
+  return px;
+}
+
+/**
+ * Foliage clumps painted as data rather than colour: red is variation, green is light from above,
+ * blue is how far forward the tuft sits. Cells: two sequoia clumps, a conifer bough, a tree top.
+ */
+function foliageCanvas(size) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d'), cell = size / 2, m = cell / 2, rnd = mulberry32(31337);
+  g.lineCap = 'round';
+  const tuft = (cx, cy, r, depth, droop) => {
+    const strokes = Math.round(r * 2.4), tone = 0.25 + 0.6 * rnd();
+    for (let i = 0; i < strokes; i++) {
+      const a = rnd() * TAU, len = r * (0.4 + 0.6 * rnd());
+      const sx = cx + (rnd() - 0.5) * r * 0.4, sy = cy + (rnd() - 0.5) * r * 0.4;
+      const ex = cx + Math.cos(a) * len, ey = cy + Math.sin(a) * len * 0.8 + droop * len;
+      const top = clamp(0.5 - (ey - cy) / (1.7 * r), 0, 1);
+      const red = Math.round(255 * clamp(tone + 0.3 * (rnd() - 0.5), 0, 1)), green = Math.round(255 * clamp(0.05 + 0.95 * top * top + 0.16 * (rnd() - 0.5), 0, 1));
+      g.strokeStyle = `rgb(${red},${green},${Math.round(255 * depth)})`;
+      g.lineWidth = (1.6 + rnd() * 2.6) * size / 512;
+      g.beginPath();
+      g.moveTo(sx, sy);
+      g.quadraticCurveTo((sx + ex) / 2 + (rnd() - 0.5) * r * 0.3, (sy + ey) / 2 - r * 0.12, ex, ey);
+      g.stroke();
+    }
+  };
+  const paint = (index, shape) => {
+    const ox = (index % 2) * cell, oy = Math.floor(index / 2) * cell, tufts = [];
+    if (shape === 'round') {
+      // a few lobes with gaps between them, so the clump keeps a broken outline when it is small
+      const lobes = [];
+      for (let i = 0; i < 4; i++) { const a = (i + rnd()) / 4 * TAU, d = 0.3 + 0.2 * rnd(); lobes.push([Math.cos(a) * d, Math.sin(a) * d * 0.9]); }
+      lobes.push([0, 0]);
+      for (const lobe of lobes) for (let i = 0; i < 5; i++) tufts.push([lobe[0] + (rnd() - 0.5) * 0.36, lobe[1] + (rnd() - 0.5) * 0.3, 0.1 + 0.1 * rnd()]);
+    } else if (shape === 'bough') {
+      for (let i = 0; i < 13; i++) { const u = (i + rnd()) / 13 * 2 - 1; tufts.push([u * 0.66, Math.pow(Math.abs(u), 1.5) * 0.42 + (rnd() - 0.5) * 0.3 - 0.2, (0.2 + 0.14 * rnd()) * (1.12 - 0.4 * Math.abs(u))]); }
+      for (let i = 0; i < 5; i++) tufts.push([(rnd() - 0.5) * 0.7, -0.1 + rnd() * 0.35, 0.2 + 0.1 * rnd()]);
+    } else {
+      for (let i = 0; i < 13; i++) { const v = (i + rnd()) / 13; tufts.push([(rnd() - 0.5) * 0.72 * v, -0.72 + 1.42 * v, 0.1 + 0.19 * v]); }
+    }
+    for (let i = tufts.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [tufts[i], tufts[j]] = [tufts[j], tufts[i]]; }
+    g.save();
+    g.beginPath(); g.rect(ox + 2, oy + 2, cell - 4, cell - 4); g.clip();
+    tufts.forEach((t, i) => tuft(ox + m + t[0] * m, oy + m + t[1] * m, t[2] * m, 0.2 + 0.8 * i / (tufts.length - 1), shape === 'bough' ? 0.5 : 0.14));
+    g.restore();
+  };
+  paint(0, 'round'); paint(1, 'round'); paint(2, 'bough'); paint(3, 'spire');
+  return canvas;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tree meshes
+
+/** Foliage clumps of one kind of tree: [x, s, z, half-size, aspect, cell, random] in crown units. */
+function crownSprites(arch, far) {
+  const { type, variant } = arch, rnd = mulberry32(700 + type * 97 + variant * 13 + (far ? 5 : 0)), list = [];
+  const add = (angle, rho, s, size, aspect, cell) => list.push([Math.cos(angle) * rho, s, Math.sin(angle) * rho, size, aspect, cell, rnd()]);
+  if (type === 0) {
+    const rows = far ? 4 : 10;
+    for (let r = 0; r < rows; r++) {
+      const s = (r + 0.5) / rows, prof = crownProfile(0, s), n = far ? (prof > 0.6 ? 3 : 2) : Math.round(3 + 3 * prof);
+      for (let k = 0; k < n; k++) {
+        const out = rnd();                               // some boughs reach out, some hang back
+        add((k + rnd()) / n * TAU + r * 2.4, (0.3 + 0.3 * out) * prof, s + (rnd() - 0.5) * 0.7 / rows,
+          (far ? 0.64 : 0.4) * (0.5 + 0.5 * prof) * (0.75 + 0.5 * rnd()), 1, rnd() < 0.5 ? 0 : 1);
+      }
+      if (!far && r % 2 === 1) add(rnd() * TAU, 0.08, s, 0.46 * (0.5 + 0.5 * prof), 1, 1);      // the heart of the crown
+    }
+    add(0, 0, 0.965, far ? 0.44 : 0.3, 1, 0);
+  } else {
+    const rows = far ? 4 : type === 1 ? 10 : 6;
+    for (let r = 0; r < rows; r++) {
+      const s = 0.03 + 0.85 * (r + 0.3) / rows, prof = crownProfile(1, s), n = far ? 3 : prof > 0.5 ? 6 : prof > 0.28 ? 5 : 4;
+      for (let k = 0; k < n; k++) {
+        add((k + rnd()) / n * TAU + r * 1.9, 0.46 * prof, s + (rnd() - 0.5) * 0.3 / rows, (far ? 0.86 : 0.66) * (prof + 0.14) * (0.88 + 0.24 * rnd()), 0.8, 2);
+      }
+    }
+    add(0, 0, 0.9, far ? 0.34 : 0.27, 1.7, 3);
+  }
+  return list;
+}
+
+function crownVertices(sprites) {
+  const corners = [-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1], v = new Float32Array(sprites.length * 6 * 9);
+  let o = 0;
+  for (const s of sprites) {
+    for (let c = 0; c < 6; c++) {
+      v[o++] = s[0]; v[o++] = s[1]; v[o++] = s[2];
+      v[o++] = corners[c * 2]; v[o++] = corners[c * 2 + 1];
+      v[o++] = s[3]; v[o++] = s[4]; v[o++] = s[5]; v[o++] = s[6];
+    }
+  }
+  return v;
+}
+
+function trunkVertices(rings, sides) {
+  const v = [];
+  for (let r = 0; r < rings.length - 1; r++) {
+    for (let k = 0; k < sides; k++) {
+      const a0 = k / sides * TAU, a1 = (k + 1) / sides * TAU, t0 = rings[r], t1 = rings[r + 1];
+      v.push(a0, t0, a1, t0, a1, t1, a0, t0, a1, t1, a0, t1);
+    }
+  }
+  return new Float32Array(v);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The glider as the pilot sees it. Coordinates are metres from the middle of the control bar:
+// x right, y up, z forward.
+
+function frameVertices() {
+  const out = [];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unit = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const push = (p, n, mat, u = 0, v = 0) => out.push(p[0], p[1], p[2], n[0], n[1], n[2], mat, u, v);
+  const tube = (a, b, r, mat, sides = 8) => {
+    const ax = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+    const u = unit(cross(ax, Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), v = cross(ax, u);
+    for (let k = 0; k < sides; k++) {
+      const a0 = k / sides * TAU, a1 = (k + 1) / sides * TAU;
+      const n0 = [0, 1, 2].map(i => u[i] * Math.cos(a0) + v[i] * Math.sin(a0)), n1 = [0, 1, 2].map(i => u[i] * Math.cos(a1) + v[i] * Math.sin(a1));
+      const p = (base, n) => [base[0] + n[0] * r, base[1] + n[1] * r, base[2] + n[2] * r];
+      push(p(a, n0), n0, mat); push(p(b, n0), n0, mat); push(p(b, n1), n1, mat);
+      push(p(a, n0), n0, mat); push(p(b, n1), n1, mat); push(p(a, n1), n1, mat);
+    }
+  };
+  const blob = (c, rx, ry, rz, mat) => {
+    const at = (i, j) => {
+      const th = i / 8 * TAU, ph = (j / 6 - 0.5) * Math.PI, n = [Math.cos(ph) * Math.cos(th), Math.sin(ph), Math.cos(ph) * Math.sin(th)];
+      return [[c[0] + n[0] * rx, c[1] + n[1] * ry, c[2] + n[2] * rz], unit([n[0] / rx, n[1] / ry, n[2] / rz])];
+    };
+    for (let j = 0; j < 6; j++) {
+      for (let i = 0; i < 8; i++) {
+        const q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+        for (const k of [0, 1, 2, 0, 2, 3]) push(q[k][0], q[k][1], mat);
+      }
+    }
+  };
+  const W = 0.78, apex = [0, 1.62, -0.42], nose = [0, 1.5, 2.6], tail = [0, 1.62, -2.2];
+  tube([-W, 0, 0], [W, 0, 0], 0.017, 0, 10);
+  for (const s of [-1, 1]) {
+    const tip = [s * 4.6, 1.42, -1.9];
+    tube([s * W, 0, 0], apex, 0.021, 0);
+    tube([s * 0.5, 0, 0], [s * 0.22, 0, 0], 0.0215, 1, 10);
+    blob([s * W, 0, 0], 0.03, 0.03, 0.03, 1);
+    tube(nose, tip, 0.036, 1);
+    // sail, one panel a side: u runs from the keel to the tip, v from the leading edge back
+    const n = [0, -1, 0];
+    push(nose, n, 2, 0, 0); push(tip, n, 2, 1, 0); push(tail, n, 2, 0, 1);
+  }
+  tube(nose, tail, 0.03, 0);
+  return new Float32Array(out);
+}
+
+// ---------------------------------------------------------------------------------------------
+
+function atmosphere(level) {
+  const warm = 1 - smoothstep(22, 55, level.sunEl);
+  return {
+    sunColor: [3.0, lerp(2.85, 2.5, warm), lerp(2.6, 1.85, warm)],
+    zenith: [0.060, 0.165, lerp(0.46, 0.40, warm)],
+    horizon: [lerp(0.50, 0.62, warm), lerp(0.63, 0.63, warm), lerp(0.80, 0.66, warm)],
+    ambient: [lerp(0.22, 0.25, warm), lerp(0.32, 0.31, warm), lerp(0.50, 0.44, warm)],
+    fog: [0.00022 * level.haze, 0.0017, 0, 0.00006],
+    exposure: 0.74
+  };
+}
+
+export function createRenderer(canvas) {
+  const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, depth: true, stencil: false, powerPreference: 'high-performance' });
+  if (!gl) return null;
+  const coverage = gl.getParameter(gl.SAMPLES) > 1;
+  const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+
+  const prog = {
+    terrain: program(gl, GLSL.TERRAIN_VS, GLSL.TERRAIN_FS, ['uNoise', 'uLightmap']),
+    sky: program(gl, GLSL.SKY_VS, GLSL.SKY_FS, ['uNoise']),
+    trunk: program(gl, GLSL.TRUNK_VS, GLSL.TRUNK_FS, ['uNoise']),
+    crown: program(gl, GLSL.CROWN_VS, GLSL.CROWN_FS, ['uFoliage']),
+    frame: program(gl, GLSL.FRAME_VS, GLSL.FRAME_FS)
+  };
+
+  // --- textures shared by every level
+  const noiseTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, noisePixels(256));
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+
+  const foliageTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, foliageTex);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, foliageCanvas(512));
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 4);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  // --- meshes shared by every level
+  const instanceBuffer = gl.createBuffer();
+  const instanced = () => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
+    for (let a = 4; a <= 6; a++) { gl.enableVertexAttribArray(a); gl.vertexAttribDivisor(a, 1); }
+  };
+  const pointInstances = first => {
+    const stride = INSTANCE_FLOATS * 4, base = first * stride;
+    gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
+    for (let a = 0; a < 3; a++) gl.vertexAttribPointer(4 + a, 4, gl.FLOAT, false, stride, base + a * 16);
+  };
+
+  const skyVAO = gl.createVertexArray();
+  gl.bindVertexArray(skyVAO);
+  buffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]));
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+  const trunkMesh = [[0, 0.012, 0.035, 0.08, 0.2, 0.45, 0.72, 1], 10], trunkFarMesh = [[0, 0.045, 0.4, 1], 5];
+  const trunks = [trunkMesh, trunkFarMesh].map(([rings, sides]) => {
+    const vao = gl.createVertexArray(), data = trunkVertices(rings, sides);
+    gl.bindVertexArray(vao);
+    buffer(gl, gl.ARRAY_BUFFER, data);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    instanced();
+    return { vao, count: data.length / 2 };
+  });
+  // crowns[bucket]: buckets 0..6 are the full crowns by kind of tree, 7..13 the distant ones
+  const crowns = [false, true].flatMap(far => TREE_ARCHETYPES.map(arch => {
+    const vao = gl.createVertexArray(), data = crownVertices(crownSprites(arch, far));
+    gl.bindVertexArray(vao);
+    buffer(gl, gl.ARRAY_BUFFER, data);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 36, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 36, 20);
+    instanced();
+    return { vao, count: data.length / 9 };
+  }));
+  const BUCKETS = crowns.length, KINDS = TREE_ARCHETYPES.length;
+
+  const frameVAO = gl.createVertexArray(), frameData = frameVertices();
+  gl.bindVertexArray(frameVAO);
+  buffer(gl, gl.ARRAY_BUFFER, frameData);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24);
+  gl.bindVertexArray(null);
+
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.clearColor(0.6, 0.7, 0.82, 1);
+
+  let lv = null;                      // everything that belongs to the current level
+  const cam = { R: [1, 0, 0], U: [0, 1, 0], F: [0, 0, 1], eye: [0, 0, 0], fx: 1, fy: 1 };
+  const viewProj = new Float32Array(16);
+  let shade = 1;
+
+  function setWorld(world) {
+    if (lv) {
+      gl.deleteVertexArray(lv.vao);
+      for (const b of lv.buffers) gl.deleteBuffer(b);
+      gl.deleteTexture(lv.lightmap);
+    }
+    const { nx, nz, xs, zs, h, normals, light } = world.grid, n = nx * nz, zH = world.derived.zH;
+    const pos = new Float32Array(n * 5);
+    for (let j = 0, k = 0; j < nz; j++) {
+      const z = zs[j], cx = world.river.cx(z), half = world.river.half(z) * smoothstep(zH + 8, zH + 46, z);
+      for (let i = 0; i < nx; i++, k++) {
+        const o = k * 5;
+        pos[o] = xs[i]; pos[o + 1] = h[k]; pos[o + 2] = z; pos[o + 3] = half > 0 ? xs[i] - cx : 1e4; pos[o + 4] = half;
+      }
+    }
+    const index = new Uint32Array((nx - 1) * (nz - 1) * 6);
+    for (let j = 0, o = 0; j < nz - 1; j++) {
+      for (let i = 0; i < nx - 1; i++) {
+        const a = j * nx + i, b = a + 1, c = a + nx, e = c + 1;
+        // the same diagonal the collision code uses: the one whose ends are closer in height
+        if (Math.abs(h[b] - h[c]) <= Math.abs(h[a] - h[e])) { index[o++] = a; index[o++] = b; index[o++] = c; index[o++] = b; index[o++] = e; index[o++] = c; }
+        else { index[o++] = a; index[o++] = b; index[o++] = e; index[o++] = a; index[o++] = e; index[o++] = c; }
+      }
+    }
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const buffers = [buffer(gl, gl.ARRAY_BUFFER, pos)];
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 20, 12);
+    buffers.push(buffer(gl, gl.ARRAY_BUFFER, normals));
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 0, 0);
+    buffers.push(buffer(gl, gl.ARRAY_BUFFER, light));
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+    buffers.push(buffer(gl, gl.ELEMENT_ARRAY_BUFFER, index));
+    gl.bindVertexArray(null);
+
+    const lm = world.lightmap, lightmap = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, lightmap);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, lm.w, lm.h, 0, gl.RG, gl.UNSIGNED_BYTE, lm.data);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    // trees, already in the layout the shaders read
+    const count = world.treeCount, T = world.trees;
+    const inst = new Float32Array(count * INSTANCE_FLOATS), kind = new Uint8Array(count), type = new Uint8Array(count);
+    for (let i = 0; i < count; i++) {
+      const s = i * TREE_STRIDE, o = i * INSTANCE_FLOATS;
+      type[i] = T[s + 6]; kind[i] = archetypeIndex(T[s + 6], T[s + 7]);
+      inst[o] = T[s]; inst[o + 1] = T[s + 1]; inst[o + 2] = T[s + 2]; inst[o + 3] = T[s + 8];
+      inst[o + 4] = T[s + 3]; inst[o + 5] = T[s + 5]; inst[o + 6] = T[s + 9]; inst[o + 7] = T[s + 10];
+      inst[o + 8] = TREE_ARCHETYPES[kind[i]].crownBase; inst[o + 9] = T[s + 11]; inst[o + 10] = T[s + 6]; inst[o + 11] = T[s + 4];
+    }
+    lv = {
+      world, vao, buffers, lightmap, indexCount: index.length, air: atmosphere(world.level),
+      rect: [lm.x0, lm.z0, 1 / (lm.w * lm.res), 1 / (lm.h * lm.res)],
+      lines: [world.derived.startH + 760, world.derived.startH + 520],
+      count, inst, kind, type, bucket: new Uint8Array(count), order: new Uint32Array(count), distance: new Float32Array(count),
+      draw: new Float32Array(count * INSTANCE_FLOATS), counts: new Int32Array(BUCKETS), first: new Int32Array(BUCKETS + 1), fill: new Int32Array(BUCKETS)
+    };
+    shade = 1;
+  }
+
+  function common(pr) {
+    const a = lv.air, sun = lv.world.sun;
+    gl.useProgram(pr.p);
+    gl.uniform3f(pr.u('uEye'), cam.eye[0], cam.eye[1], cam.eye[2]);
+    gl.uniform3f(pr.u('uSun'), sun[0], sun[1], sun[2]);
+    gl.uniform3fv(pr.u('uSunColor'), a.sunColor);
+    gl.uniform3fv(pr.u('uZenith'), a.zenith);
+    gl.uniform3fv(pr.u('uHorizon'), a.horizon);
+    gl.uniform3fv(pr.u('uAmbient'), a.ambient);
+    gl.uniform4fv(pr.u('uFog'), a.fog);
+    gl.uniform1f(pr.u('uExposure'), a.exposure);
+    gl.uniformMatrix4fv(pr.u('uViewProj'), false, viewProj);
+  }
+
+  // Sorts the trees in view into buckets, nearest first, and loads them as instances.
+  function loadTrees(view, tanLimit) {
+    const { inst, kind, type, bucket, order, distance, counts, first, fill, draw, count } = lv;
+    const ex = view.x, ez = view.z, fx = Math.sin(view.yaw), fz = Math.cos(view.yaw);
+    let near = 0;
+    counts.fill(0);
+    for (let i = 0; i < count; i++) {
+      const o = i * INSTANCE_FLOATS, dx = inst[o] - ex, dz = inst[o + 2] - ez, f = dx * fx + dz * fz, R = inst[o + 5] + 6;
+      let b = 255;
+      if (f > -R - 12 && Math.abs(dx * fz - dz * fx) - R < (f + R + 12) * tanLimit) {
+        const d = Math.sqrt(dx * dx + dz * dz), ty = type[i];
+        if (d < LAST_TREES[ty]) {
+          if (d < NEAR_TREES[ty]) { b = kind[i]; order[near++] = i; distance[i] = d; } else b = KINDS + kind[i];
+          counts[b]++;
+        }
+      }
+      bucket[i] = b;
+    }
+    order.subarray(0, near).sort((p, q) => distance[p] - distance[q]);
+    first[0] = 0;
+    for (let b = 0; b < BUCKETS; b++) { first[b + 1] = first[b] + counts[b]; fill[b] = first[b]; }
+    const put = i => {
+      const src = i * INSTANCE_FLOATS, dst = fill[bucket[i]]++ * INSTANCE_FLOATS;
+      for (let k = 0; k < INSTANCE_FLOATS; k++) draw[dst + k] = inst[src + k];
+    };
+    for (let k = 0; k < near; k++) put(order[k]);
+    for (let i = 0; i < count; i++) if (bucket[i] >= KINDS && bucket[i] !== 255) put(i);
+    const total = first[BUCKETS];
+    gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, draw.subarray(0, total * INSTANCE_FLOATS), gl.DYNAMIC_DRAW);
+    return { near: first[KINDS], total };
+  }
+
+  /**
+   * view: { x, y, z, yaw, pitch, roll, fov (vertical, radians), time, glow,
+   *         frame: { roll, x, y, z, stretch } or null }
+   */
+  function render(view) {
+    if (!lv || gl.isContextLost()) return;
+    const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, aspect = W / H;
+    const world = lv.world, sun = world.sun;
+    const tanV = Math.tan(view.fov / 2), fy = 1 / tanV, fx = fy / aspect;
+
+    // camera basis
+    const cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), cyw = Math.cos(view.yaw), syw = Math.sin(view.yaw);
+    const F = [syw * cp, sp, cyw * cp], R0 = [cyw, 0, -syw];
+    const U0 = [F[1] * R0[2] - F[2] * R0[1], F[2] * R0[0] - F[0] * R0[2], F[0] * R0[1] - F[1] * R0[0]];
+    const cr = Math.cos(view.roll), sr = Math.sin(view.roll);
+    const R = [R0[0] * cr - U0[0] * sr, R0[1] * cr - U0[1] * sr, R0[2] * cr - U0[2] * sr];
+    const U = [U0[0] * cr + R0[0] * sr, U0[1] * cr + R0[1] * sr, U0[2] * cr + R0[2] * sr];
+    const eye = [view.x, view.y, view.z], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const A = (FAR + NEAR) / (FAR - NEAR), B = -2 * FAR * NEAR / (FAR - NEAR);
+    const m = viewProj, eR = dot(R, eye), eU = dot(U, eye), eF = dot(F, eye);
+    m[0] = R[0] * fx; m[4] = R[1] * fx; m[8] = R[2] * fx; m[12] = -eR * fx;
+    m[1] = U[0] * fy; m[5] = U[1] * fy; m[9] = U[2] * fy; m[13] = -eU * fy;
+    m[2] = F[0] * A; m[6] = F[1] * A; m[10] = F[2] * A; m[14] = -eF * A + B;
+    m[3] = F[0]; m[7] = F[1]; m[11] = F[2]; m[15] = -eF;
+    Object.assign(cam, { R, U, F, eye, fx, fy });
+
+    gl.viewport(0, 0, W, H);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    // the glider's own shadow on the ground
+    const drop = h => Math.max(0, view.y - 1.2 - h);
+    let agl = drop(world.heightAt(view.x, view.z)), sx = view.x, sz = view.z;
+    for (let pass = 0; pass < 2; pass++) {
+      sx = view.x - sun[0] / sun[1] * agl; sz = view.z - sun[2] / sun[1] * agl;
+      agl = drop(world.heightAt(sx, sz));
+    }
+    const lit = world.sunVisible(view.x, view.y, view.z, 18);
+    shade += (lit - shade) * 0.2;
+
+    // --- terrain
+    let pr = prog.terrain;
+    common(pr);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, lv.lightmap);
+    gl.uniform4fv(pr.u('uLightmapRect'), lv.rect);
+    gl.uniform4f(pr.u('uLZ'), world.lz.x, world.lz.z, world.lz.r, view.glow || 0);
+    gl.uniform4f(pr.u('uShadow'), sx, sz, view.shadowYaw ?? view.yaw, 0.14 + 0.03 * agl);
+    gl.uniform1f(pr.u('uShadowStrength'), view.frame ? 0.85 * (1 - smoothstep(30, 120, agl)) * shade : 0);
+    gl.uniform1f(pr.u('uTime'), view.time);
+    gl.uniform2fv(pr.u('uLines'), lv.lines);
+    gl.bindVertexArray(lv.vao);
+    gl.drawElements(gl.TRIANGLES, lv.indexCount, gl.UNSIGNED_INT, 0);
+
+    // --- trees
+    const trees = loadTrees(view, Math.max(tanV, tanV * aspect) * 1.25 + 0.2);
+    if (trees.total) {
+      pr = prog.trunk;
+      common(pr);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+      for (let far = 0; far < 2; far++) {
+        const from = far ? trees.near : 0, n = far ? trees.total - trees.near : trees.near;
+        if (!n) continue;
+        gl.bindVertexArray(trunks[far].vao);
+        pointInstances(from);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, trunks[far].count, n);
+      }
+      pr = prog.crown;
+      common(pr);
+      gl.bindTexture(gl.TEXTURE_2D, foliageTex);
+      gl.uniform1f(pr.u('uCoverage'), coverage ? 1 : 0);
+      if (coverage) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      for (let b = 0; b < BUCKETS; b++) {
+        if (!lv.counts[b]) continue;
+        gl.bindVertexArray(crowns[b].vao);
+        pointInstances(lv.first[b]);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, crowns[b].count, lv.counts[b]);
+      }
+      if (coverage) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    }
+
+    // --- sky
+    pr = prog.sky;
+    common(pr);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+    gl.uniform3f(pr.u('uCamR'), R[0] * tanV * aspect, R[1] * tanV * aspect, R[2] * tanV * aspect);
+    gl.uniform3f(pr.u('uCamU'), U[0] * tanV, U[1] * tanV, U[2] * tanV);
+    gl.uniform3f(pr.u('uCamF'), F[0], F[1], F[2]);
+    gl.uniform1f(pr.u('uTime'), view.time);
+    gl.bindVertexArray(skyVAO);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // --- the glider around the pilot
+    if (view.frame) {
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      pr = prog.frame;
+      gl.useProgram(pr.p);
+      const n = 0.05, f = 40, a = lv.air;
+      gl.uniform4f(pr.u('uProj'), fx, fy, (f + n) / (f - n), -2 * f * n / (f - n));
+      gl.uniform4f(pr.u('uPose'), view.frame.x, view.frame.y, view.frame.z, view.frame.roll);
+      gl.uniform1f(pr.u('uStretch'), view.frame.stretch || 1);
+      gl.uniform3f(pr.u('uSunView'), dot(sun, R), dot(sun, U), dot(sun, F));
+      gl.uniform3fv(pr.u('uSunColor'), a.sunColor);
+      gl.uniform3fv(pr.u('uAmbient'), a.ambient);
+      gl.uniform1f(pr.u('uExposure'), a.exposure);
+      gl.uniform1f(pr.u('uShade'), shade);
+      gl.bindVertexArray(frameVAO);
+      gl.drawArrays(gl.TRIANGLES, 0, frameData.length / 9);
+    }
+    gl.bindVertexArray(null);
+  }
+
+  /** Where a point in the world falls on screen: x and y from -1 to 1, and whether it is in front. */
+  function project(x, y, z) {
+    const d = [x - cam.eye[0], y - cam.eye[1], z - cam.eye[2]];
+    const depth = d[0] * cam.F[0] + d[1] * cam.F[1] + d[2] * cam.F[2];
+    const w = Math.max(Math.abs(depth), 1e-3);
+    return {
+      x: (d[0] * cam.R[0] + d[1] * cam.R[1] + d[2] * cam.R[2]) * cam.fx / w,
+      y: (d[0] * cam.U[0] + d[1] * cam.U[1] + d[2] * cam.U[2]) * cam.fy / w,
+      front: depth > 0
+    };
+  }
+
+  return { gl, canvas, setWorld, render, project, get lost() { return gl.isContextLost(); } };
+}
