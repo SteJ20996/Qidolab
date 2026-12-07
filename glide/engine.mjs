@@ -391,8 +391,11 @@ export const LOG_STRIDE = 12;    // x, y, z (middle of the axis), yaw, length, r
 export const PLANT_STRIDE = 8;   // x, y, z, seed, size, kind, sun, sky
 export const PLANT_KINDS = ['fern', 'shrub', 'grass', 'flowers'];
 
-function placeGroundCover(c) {
+// `breathe(share)` is awaited every few rows so a page can stay responsive; the random streams do not depend on it.
+async function placeGroundCover(c, breathe) {
   const { L, D, P, N, heightAt, normalAt, gridAt, groundSun, riverAt, lz, laneHalf, treeBuckets, hashCell, halfX, zT0, zT1 } = c;
+  let rows = 0;
+  const row = async (every, share) => { if (++rows % every === 0) await breathe(share); };
   const { Lc } = D, nrm = [0, 1, 0];
   const hx0 = -halfX, hw = Math.ceil(2 * halfX / hashCell) + 1, hh = Math.ceil((zT1 - zT0) / hashCell) + 1;
   const bucketIndex = (x, z) => clamp(Math.floor((z - zT0) / hashCell), 0, hh - 1) * hw + clamp(Math.floor((x - hx0) / hashCell), 0, hw - 1);
@@ -418,6 +421,7 @@ function placeGroundCover(c) {
   const rr = mulberry32(L.seed * 53 + 11), rocks = [], rockBuckets = Array.from({ length: hw * hh }, () => []);
   const RG = 6;
   for (let z = zT0; z < zT1; z += RG) {
+    await row(48, 0.25 * (z - zT0) / (zT1 - zT0));
     for (let x = -halfX + 4; x < halfX - 4; x += RG) {
       const px = x + rr() * RG, pz = z + rr() * RG, roll = rr(), size = rr(), shape = rr(), yaw = rr() * TAU;
       const ny = normalAt(px, pz, nrm)[1];
@@ -445,6 +449,7 @@ function placeGroundCover(c) {
   // --- fallen logs on the forest floor: old sequoias in the grove, pines and firs everywhere
   const lr = mulberry32(L.seed * 61 + 3), logs = [];
   const LG = 16;
+  await breathe(0.3);
   for (let z = zT0; z < zT1; z += LG) {
     for (let x = -halfX + 10; x < halfX - 10; x += LG) {
       const px = x + lr() * LG, pz = z + lr() * LG, roll = lr(), pick = lr(), a = lr(), b = lr(), yaw = lr() * TAU;
@@ -470,7 +475,9 @@ function placeGroundCover(c) {
   // --- undergrowth: bracken in the grove, grass and flowers on the open floor, shrubs on the slopes
   const pr = mulberry32(L.seed * 71 + 5), plants = [];
   const PG = 3.2;
+  await breathe(0.45);
   for (let z = zT0; z < zT1; z += PG) {
+    await row(48, 0.45 + 0.5 * (z - zT0) / (zT1 - zT0));
     const cz = P.cx(z), x0 = Math.max(-halfX + 2, cz - P.width(z, false) - 150), x1 = Math.min(halfX - 2, cz + P.width(z, true) + 150);
     for (let x = x0; x < x1; x += PG) {
       const px = x + pr() * PG, pz = z + pr() * PG, roll = pr(), pick = pr(), size = pr(), seed = pr();
@@ -813,7 +820,7 @@ export async function buildWorld(L, { progress = () => {}, yieldToUI = false } =
     const i = px | 0, j = pz | 0, fx = px - i, fz = pz - j, k = (j * nx + i) * 4 + ch, kn = k + nx * 4;
     return ((light[k] + (light[k + 4] - light[k]) * fx) * (1 - fz) + (light[kn] + (light[kn + 4] - light[kn]) * fx) * fz) / 255;
   };
-  const cover = placeGroundCover({ L, D, P, N, heightAt, normalAt, gridAt, groundSun, riverAt, lz, laneHalf, treeBuckets: buckets, hashCell, halfX, zT0, zT1 });
+  const cover = await placeGroundCover({ L, D, P, N, heightAt, normalAt, gridAt, groundSun, riverAt, lz, laneHalf, treeBuckets: buckets, hashCell, halfX, zT0, zT1 }, share => step(0.93 + 0.04 * share));
   const R = cover.rocks;
   cover.rockHash = pointHash(cover.rockCount, i => R[i * ROCK_STRIDE], i => R[i * ROCK_STRIDE + 2], 24, -halfX, zT0, 2 * halfX, zT1 - zT0);
   await step(0.97);
