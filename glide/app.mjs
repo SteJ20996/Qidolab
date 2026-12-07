@@ -383,7 +383,7 @@ function onEvent(event) {
   } else if (event.type === 'crash') {
     const r = s.result;
     if (r.away) return;
-    if (r.reason === 'tree' || r.reason === 'slope' || r.reason === 'hard') {
+    if (['tree', 'slope', 'hard', 'rock', 'log'].includes(r.reason)) {
       audio.crash(r.reason === 'tree' ? 'tree' : 'ground');
       const flash = $('flash');
       flash.classList.add('on');
@@ -517,7 +517,7 @@ function draw() {
     }
     cam.frame = { x: -0.05 * input.steer, y: barY + 0.03 * s.brake, z: 0.7 + 0.08 * s.brake - 0.05 * Math.max(0, -s.pitch), roll: (1 - rollGain()) * s.phi, stretch };
   } else return;
-  cam.fov = fov; cam.time = time;
+  cam.fov = fov; cam.time = time; cam.detail = pace.quality;
   cam.glow = game.mode === 'result' && game.s?.result?.success ? 1 : 0.5 + 0.5 * Math.sin(time * 2.4);
   renderer.render(cam);
 }
@@ -623,6 +623,8 @@ function failureDetail(s) {
   switch (r.away ? 'away' : r.reason) {
     case 'tree': text = t(r.part === 'trunk' ? 'detail.trunk' : 'detail.crown'); break;
     case 'slope': text = t('detail.slope'); break;
+    case 'rock': text = t('detail.rock'); break;
+    case 'log': text = t('detail.log'); break;
     case 'hard': text = t('detail.hard', { sink: over(r.sink, LIMITS.hard), max: LIMITS.hard }); break;
     case 'fast': text = t('detail.fast', { v: Math.max(Math.ceil(r.speed * KMH - 1e-6), TOUCH_KMH + 1), max: TOUCH_KMH }); break;
     case 'steep': {
@@ -899,7 +901,7 @@ fit();
 
 if (DEBUG) {
   window.__glide = {
-    game, save, debug, pace, input, audio,
+    game, save, debug, pace, input, audio, renderer,
     start: startLevel, launch: takeOff, restart, menu: toMenu, pause: setPaused,
     autopilot(on = true) {
       debug.autopilot = on;

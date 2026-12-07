@@ -78,6 +78,7 @@ uniform vec4 uShadow;           // glider shadow: x, z, heading, softness
 uniform float uShadowStrength;
 uniform float uTime;
 uniform vec2 uLines;            // snow line, tree line
+uniform float uUnder;           // how far the undergrowth is drawn
 out vec4 outColor;
 
 vec3 bump(vec3 N, vec3 p, float h, float strength) {
@@ -90,6 +91,26 @@ vec3 bump(vec3 N, vec3 p, float h, float strength) {
   float area = max(abs(det), 1e-12);
   grad /= 1.0 + 0.6 * length(grad) / area;
   return normalize(area * N - grad);
+}
+
+vec2 hash22(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.xx + q.yz) * q.zy);
+}
+
+// Cobbles: how far into its stone a point lies (0 on a joint) and that stone's own tone.
+vec2 cobble(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  float d1 = 8.0, d2 = 8.0, tone = 0.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 g = vec2(float(x), float(y)), h = hash22(i + g), r = g + 0.15 + 0.7 * h - f;
+      float d = dot(r, r);
+      if (d < d1) { d2 = d1; d1 = d; tone = h.x; } else if (d < d2) d2 = d;
+    }
+  }
+  return vec2(sqrt(d2) - sqrt(d1), tone);
 }
 
 // The pattern is turned away from the canyon's axis: seen end-on along its own grid, noise lines up in stripes.
@@ -129,10 +150,14 @@ void main() {
   float forest = vLight.b, meadow = vLight.a;
 
   // --- what the ground is made of
-  float rock = smoothstep(0.15, 0.33, slope + (nMid.r - 0.5) * 0.14);
+  // the bank where the landing meadow was levelled is turf, not scree
+  float dl = distance(p, uLZ.xy), bank = 1.0 - smoothstep(uLZ.z + 16.0, uLZ.z + 26.0, dl);
+  float rock = smoothstep(0.15, 0.33, slope + (nMid.r - 0.5) * 0.14) * (1.0 - bank);
   float near = 1.0 - smoothstep(500.0, 1500.0, dist);
-  vec3 granite = mix(vec3(0.235, 0.24, 0.255), vec3(0.37, 0.34, 0.295), smoothstep(0.25, 0.75, nMacro.g));
-  granite *= 0.74 + 0.52 * nMid.g;
+  vec3 granite = mix(vec3(0.165, 0.17, 0.18), vec3(0.28, 0.255, 0.215), smoothstep(0.25, 0.75, nMacro.g));
+  granite *= 0.7 + 0.6 * nMid.g;
+  // whole faces stained rust-brown where iron has weathered out
+  granite = mix(granite, vec3(0.27, 0.19, 0.12), smoothstep(0.55, 0.8, nMacro.b) * 0.4);
   // water stains run straight down the steep faces; joints and grain break up the slabs
   float steep = smoothstep(0.26, 0.6, slope);
   float streak = cliff(vPos, vec2(1.0 / 17.0, 1.0 / 260.0), vec2(0.0), face.xz / max(face.x + face.z, 0.001), 0.0).r;
@@ -140,19 +165,34 @@ void main() {
   granite = mix(granite, vec3(0.52, 0.49, 0.44), smoothstep(0.62, 0.84, 1.0 - streak) * steep * 0.35 * near);
   float crack = smoothstep(0.80, 0.98, nMid.b) * midFade;
   granite *= (1.0 - 0.55 * crack) * (0.82 + 0.36 * mix(0.5, nFine.a, fineFade));
+  // scrub holding on wherever the wall eases into a ledge
+  float scrub = smoothstep(0.4, 0.55, N0.y) * (1.0 - smoothstep(0.8, 0.9, N0.y)) * smoothstep(0.5, 0.68, nMid.g * 0.5 + nMacro.r * 0.5);
+  granite = mix(granite, vec3(0.045, 0.065, 0.03) * (0.7 + 0.6 * nMid.r), scrub * 0.85);
 
-  vec3 talus = vec3(0.30, 0.29, 0.275) * (0.45 + 1.0 * nFine.b) * (0.75 + 0.5 * nMid.g);
+  vec3 talus = vec3(0.26, 0.25, 0.235) * (0.45 + 1.0 * nFine.b) * (0.75 + 0.5 * nMid.g);
+  // close up, scree and the creek's bars break into separate stones
+  float stoneFade = 1.0 - smoothstep(0.03, 0.12, footprint);
+  vec2 stone = vec2(1.0, 0.5);
+  if (stoneFade > 0.0) stone = cobble(TURN * p / 0.85);
+  float joint = mix(1.0, smoothstep(0.02, 0.14, stone.x), stoneFade);
+  talus *= mix(1.0, (0.7 + 0.6 * stone.y) * (0.45 + 0.55 * joint), stoneFade);
 
-  vec3 duff = mix(vec3(0.115, 0.07, 0.042), vec3(0.19, 0.125, 0.07), nFine.r);
+  vec3 duff = mix(vec3(0.10, 0.06, 0.036), vec3(0.17, 0.105, 0.06), nFine.r);
   duff = mix(duff, vec3(0.045, 0.085, 0.028), smoothstep(0.5, 0.7, nMid.r) * 0.75);
   vec3 grass = mix(vec3(0.075, 0.125, 0.034), vec3(0.215, 0.205, 0.075), smoothstep(0.3, 0.78, nMid.g * 0.55 + nMacro.r * 0.45));
   grass *= 0.7 + 0.6 * nFine.g;
-  vec3 dry = mix(vec3(0.20, 0.165, 0.115), vec3(0.34, 0.32, 0.275), smoothstep(0.35, 0.7, nMid.r));
+  vec3 dry = mix(vec3(0.17, 0.135, 0.09), vec3(0.28, 0.25, 0.2), smoothstep(0.35, 0.7, nMid.r));
   dry = mix(dry, vec3(0.05, 0.075, 0.032), smoothstep(0.52, 0.68, nMid.g) * 0.8);
   vec3 soil = mix(dry, duff, smoothstep(0.04, 0.38, forest));
-  soil = mix(soil, grass, meadow);
+  soil = mix(soil, grass, max(meadow, bank));
+  // needles, twigs and bare patches at arm's length
+  float microFade = 1.0 - smoothstep(0.015, 0.09, footprint);
+  if (microFade > 0.0) soil *= mix(1.0, 0.74 + 0.52 * texture(uNoise, top / 1.37 + 0.31).a, microFade);
+  // past the bracken and shrubs that are drawn, the forest floor keeps their colour in paint
+  float brush = smoothstep(0.7 * uUnder, uUnder, dist) * smoothstep(0.1, 0.45, forest) * smoothstep(0.38, 0.62, nMid.r * 0.7 + nMacro.g * 0.3);
+  soil = mix(soil, vec3(0.05, 0.075, 0.026), brush * 0.7);
 
-  vec3 albedo = mix(soil, talus, smoothstep(0.09, 0.2, slope) * (1.0 - 0.6 * meadow));
+  vec3 albedo = mix(soil, talus, smoothstep(0.09, 0.2, slope) * (1.0 - 0.6 * meadow) * (1.0 - bank));
   albedo = mix(albedo, granite, rock);
 
   // Far slopes are forested in paint; the real trees stand closer in.
@@ -165,17 +205,19 @@ void main() {
   // --- creek: cobble bars, then water
   float edge = abs(vRiver.x) - vRiver.y + (nMid.r - 0.5) * 2.2;
   float level = 1.0 - smoothstep(0.05, 0.16, slope);
-  albedo = mix(albedo, vec3(0.31, 0.30, 0.275) * (0.5 + 0.9 * nFine.b), smoothstep(3.2, 0.4, edge) * level * 0.85);
+  vec3 bar = vec3(0.25, 0.245, 0.23) * (0.55 + 0.8 * nFine.b);
+  bar *= mix(1.0, (0.62 + 0.76 * stone.y) * (0.4 + 0.6 * joint), stoneFade);
+  albedo = mix(albedo, bar, smoothstep(3.2, 0.4, edge) * level * 0.85);
   float water = smoothstep(0.3, -0.3, edge) * level;
 
   // --- landing zone: mown grass and a painted ring
-  float dl = distance(p, uLZ.xy);
   float inside = smoothstep(uLZ.z + 0.5, uLZ.z - 1.5, dl);
   albedo = mix(albedo, vec3(0.135, 0.185, 0.055) * (0.8 + 0.4 * nFine.g), inside * 0.8);
 
   // --- light
   // Relief finer than a pixel is already faded out; cracks are cut into the rock.
   float relief = nMid.r * 0.6 * midFade * mix(0.5, 1.8, rock) - 0.3 * crack * rock + (nFine.b * mix(0.1, 0.24, rock) + nFine.r * 0.1) * fineFade;
+  relief += 0.12 * sqrt(clamp(stone.x * 4.0, 0.0, 1.0)) * stoneFade * (smoothstep(0.09, 0.2, slope) * (1.0 - rock) * (1.0 - bank) + smoothstep(3.2, 0.4, edge) * level);
   vec3 N = bump(N0, vPos, relief, mix(0.9, 1.4, rock) * (1.0 - snow * 0.7));
   vec2 luv = (p - uLightmapRect.xy) * uLightmapRect.zw;
   vec2 lm = vec2(1.0);
@@ -311,6 +353,16 @@ void main() {
   albedo *= (1.0 - 0.62 * smoothstep(0.72, 0.95, furrow)) * (0.82 + 0.36 * grain) * (0.86 + 0.28 * vShade.z);
   // moss and soot low on the trunk
   albedo = mix(albedo, albedo * vec3(0.5, 0.52, 0.42), (1.0 - smoothstep(0.0, 0.07, vBark.z)) * 0.6);
+  if (vShade.w > 0.5) {
+    // the broken end of a fallen log: growth rings in pale heartwood, darkened by weather
+    float ring = smoothstep(0.35, 0.65, fract(vBark.x * 2.2 + 0.6 * fibre));
+    albedo = mix(vec3(0.20, 0.12, 0.07), vec3(0.30, 0.19, 0.11), ring) * (0.75 + 0.5 * grain);
+    albedo = mix(albedo, base, smoothstep(0.82, 1.0, vBark.z));
+  } else if (vShade.w < -0.5) {
+    // a log on the ground: moss along its top, grey weathering where the bark has gone
+    albedo = mix(albedo, vec3(0.16, 0.15, 0.13) * (0.8 + 0.4 * grain), smoothstep(0.55, 0.8, fibre * 0.6 + vShade.z * 0.6) * 0.7);
+    albedo = mix(albedo, vec3(0.07, 0.10, 0.03) * (0.7 + 0.6 * grain), smoothstep(0.45, 0.9, N.y + 0.3 * (furrow - 0.5)) * 0.55);
+  }
   N = normalize(N + vec3(fibre - 0.5, 0.0, furrow - 0.5) * 0.5);
   float ndl = max(dot(N, uSun), 0.0);
   vec3 c = albedo * (uSunColor * ndl * vShade.x + uAmbient * vShade.y * (0.55 + 0.45 * N.y + 0.25));
@@ -383,6 +435,160 @@ void main() {
   vec3 c = albedo * (uSunColor * diffuse * vShade.y + uAmbient * vShade.x * (0.3 + 0.7 * d.b) * (0.7 + 0.5 * d.g));
   c += albedo * uSunColor * vec3(1.15, 1.25, 0.45) * through * vShade.y;
   float a = uCoverage > 0.5 ? sat((t.a - 0.32) / max(fwidth(t.a), 0.03) + 0.5) : 1.0;
+  outColor = vec4(tonemap(c * vAir.a + vAir.rgb), a);
+}
+`;
+
+// ---------------------------------------------------------------------------------------------
+// Ground cover: granite boulders, fallen logs and the undergrowth. Each is drawn out to uReach and
+// shrinks away over the last part of that distance.
+
+export const ROCK_VS = HEAD + COMMON + `
+layout(location=0) in vec3 aDir;       // a point on the unit sphere
+layout(location=4) in vec4 iA;         // x, base y, z, yaw
+layout(location=5) in vec4 iB;         // radius, height above the base, sun, sky
+uniform mat4 uViewProj;
+uniform float uReach;
+out vec3 vPos;
+out vec3 vShape;                       // the lump before scaling: y runs from the buried underside to the top
+out vec2 vLight;
+out vec4 vAir;
+void main() {
+  float seed = fract(iA.w * 7.31);
+  vec3 d = aDir;
+  float lump = 0.11 * sin(dot(d, vec3(3.1, 1.7, 2.3)) * 1.6 + seed * 6.283)
+             + 0.07 * sin(dot(d, vec3(-1.9, 2.8, 1.1)) * 2.7 + seed * 19.0)
+             + 0.04 * sin(dot(d, vec3(2.2, -2.5, 3.3)) * 4.1 + seed * 37.0);
+  vec3 q = d * (1.0 + lump);
+  q.y = q.y > 0.0 ? q.y : q.y * 0.45;
+  q.xz *= vec2(1.0 + 0.14 * sin(seed * 40.0), 1.0 - 0.12 * sin(seed * 23.0));
+  float grow = 1.0 - smoothstep(0.8 * uReach, uReach, distance(iA.xz, uEye.xz));
+  float c = cos(iA.w), s = sin(iA.w);
+  vec3 local = vec3(q.x * iB.x, q.y * iB.y, q.z * iB.x) * grow;
+  vec3 pos = iA.xyz + vec3(local.x * c - local.z * s, local.y, local.x * s + local.z * c);
+  vPos = pos; vShape = q; vLight = iB.zw;
+  float k; vec3 add;
+  airTerms(pos, k, add);
+  vAir = vec4(add, k);
+  gl_Position = uViewProj * vec4(pos, 1.0);
+}
+`;
+
+export const ROCK_FS = HEAD + COMMON + `
+in vec3 vPos;
+in vec3 vShape;
+in vec2 vLight;
+in vec4 vAir;
+uniform sampler2D uNoise;
+out vec4 outColor;
+void main() {
+  // flat faces: split granite rather than river-rounded stone
+  vec3 N = normalize(cross(dFdx(vPos), dFdy(vPos)));
+  if (dot(N, uEye - vPos) < 0.0) N = -N;
+  vec3 w = N * N; w /= w.x + w.y + w.z;
+  vec4 n = w.x * texture(uNoise, vPos.zy * 0.21) + w.y * texture(uNoise, vPos.xz * 0.21) + w.z * texture(uNoise, vPos.xy * 0.21);
+  vec4 g = w.x * texture(uNoise, vPos.zy * 1.3) + w.y * texture(uNoise, vPos.xz * 1.3) + w.z * texture(uNoise, vPos.xy * 1.3);
+  vec3 albedo = mix(vec3(0.15, 0.15, 0.155), vec3(0.25, 0.23, 0.2), smoothstep(0.3, 0.7, n.r));
+  albedo *= 0.72 + 0.56 * g.a;
+  albedo = mix(albedo, vec3(0.075, 0.08, 0.07), smoothstep(0.6, 0.8, n.g) * 0.6);                                   // black lichen
+  albedo = mix(albedo, vec3(0.20, 0.23, 0.09), smoothstep(0.5, 0.75, n.b) * smoothstep(0.35, 0.9, N.y) * 0.45);      // moss on top
+  float foot = smoothstep(-0.25, 0.4, vShape.y);
+  albedo *= mix(0.55, 1.0, foot);
+  float ndl = max(dot(N, uSun), 0.0);
+  vec3 c = albedo * (uSunColor * ndl * vLight.x
+         + uAmbient * (0.55 + 0.45 * N.y) * (0.3 + 0.7 * vLight.y) * (0.45 + 0.55 * foot)
+         + uSunColor * vec3(0.05, 0.045, 0.035) * (1.25 - N.y) * (0.4 + 0.6 * vLight.y));
+  outColor = vec4(tonemap(c * vAir.a + vAir.rgb), 1.0);
+}
+`;
+
+// Fallen logs share the trunk's fragment shader.
+export const LOG_VS = HEAD + COMMON + `
+layout(location=0) in vec4 aRing;      // angle, along the log (-1..1), share of the radius, cut end (1) or bark (0)
+layout(location=4) in vec4 iA;         // x, y, z (middle of the axis), yaw
+layout(location=5) in vec4 iB;         // length, radius, pitch, kind (0 sequoia, 1 pine)
+layout(location=6) in vec4 iC;         // sun, sky, tint, -
+uniform mat4 uViewProj;
+uniform float uReach;
+out vec3 vNormal;
+out vec4 vBark;
+out vec4 vShade;
+out vec4 vAir;
+void main() {
+  float cy = cos(iA.w), sy = sin(iA.w), cp = cos(iB.z), sp = sin(iB.z);
+  vec3 along = vec3(cy * cp, sp, sy * cp), across = vec3(-sy, 0.0, cy), up = cross(along, across);
+  if (up.y < 0.0) up = -up;
+  float a = aRing.x, t = aRing.y;
+  float grow = 1.0 - smoothstep(0.8 * uReach, uReach, distance(iA.xz, uEye.xz));
+  // a pine narrows towards its top; a sequoia hardly at all. Neither is quite round.
+  float rad = iB.y * grow * mix(1.0, 0.72 - 0.08 * t, iB.w) * (1.0 + 0.07 * sin(a * 3.0 + iA.w * 5.0)) * (1.0 + 0.1 * (1.0 - iB.w) * smoothstep(0.7, 1.0, -t));
+  vec3 radial = across * cos(a) + up * sin(a);
+  vec3 pos = iA.xyz + along * (t * iB.x * 0.5 * grow) + radial * rad * aRing.z;
+  vNormal = aRing.w > 0.5 ? along * sign(t) : radial;
+  vBark = vec4(aRing.w > 0.5 ? aRing.z * iB.y : a * iB.y, t * iB.x * 0.5, aRing.w > 0.5 ? aRing.z : 1.0, iB.w);
+  float under = 0.5 - 0.5 * sin(a);
+  vShade = vec4(iC.x * (1.0 - 0.8 * under * under), (0.45 + 0.4 * iC.y) * (1.0 - 0.55 * under), iC.z, aRing.w > 0.5 ? 1.0 : -1.0);
+  float k; vec3 add;
+  airTerms(pos, k, add);
+  vAir = vec4(add, k);
+  gl_Position = uViewProj * vec4(pos, 1.0);
+}
+`;
+
+export const PLANT_VS = HEAD + COMMON + `
+layout(location=0) in vec4 aCard;      // card 0..5, across (-1..1), up (0..1), -
+layout(location=4) in vec4 iA;         // x, y, z, seed
+layout(location=5) in vec4 iB;         // size, kind (fern, shrub, grass, flowers), sun, sky
+uniform mat4 uViewProj;
+uniform float uReach;
+uniform float uTime;
+out vec2 vUV;
+out vec3 vTone;                        // sun, sky, height up the plant
+out vec4 vAir;
+void main() {
+  float kind = iB.y, size = iB.x, card = aCard.x, u = aCard.y, v = aCard.z, seed = iA.w;
+  float grow = 1.0 - smoothstep(0.7 * uReach, uReach, distance(iA.xyz, uEye));
+  float a = card * 1.0472 + seed * 6.283;
+  vec3 outward = vec3(cos(a), 0.0, sin(a)), across = vec3(-sin(a), 0.0, cos(a)), up = vec3(0.0, 1.0, 0.0);
+  vec3 p;
+  if (kind < 0.5) {
+    // bracken: six fronds arching out of the crown
+    float tilt = 0.9 + 0.3 * fract(seed * 13.7 + card * 0.37), len = size * (0.8 + 0.4 * fract(seed * 7.1 + card * 0.61));
+    p = (outward * sin(tilt) + up * cos(tilt)) * v * len + across * u * len * 0.34 - up * v * v * len * 0.3;
+  } else {
+    // three upright cards through the middle, three leaning out around them
+    float lean = card < 2.5 ? 0.0 : 0.55, h = size * (kind < 1.5 ? 1.05 : 1.35);
+    p = across * u * size * (card < 2.5 ? 1.0 : 0.75) + (outward * sin(lean) + up * cos(lean)) * v * h * (card < 2.5 ? 1.0 : 0.85) + outward * size * 0.3 * step(2.5, card);
+  }
+  p.xz += vec2(0.8, 0.6) * v * v * size * 0.07 * sin(uTime * 1.7 + seed * 40.0 + iA.x * 0.13);
+  vec3 pos = iA.xyz + p * grow;
+  vUV = vec2(mod(kind, 2.0), floor(kind / 2.0)) * 0.5 + vec2(u * 0.5 + 0.5, 1.0 - v) * 0.5;
+  vTone = vec3(iB.z, iB.w, v);
+  float k; vec3 add;
+  airTerms(pos, k, add);
+  vAir = vec4(add, k);
+  gl_Position = uViewProj * vec4(pos, 1.0);
+}
+`;
+
+export const PLANT_FS = HEAD + COMMON + `
+in vec2 vUV;
+in vec3 vTone;
+in vec4 vAir;
+uniform sampler2D uPlants;             // colour, premultiplied
+uniform float uCoverage;
+out vec4 outColor;
+void main() {
+  vec4 t = texture(uPlants, vUV);
+  // Thin leaves thin out further in each smaller mip; their coverage is raised to match, so a plant keeps its body far off.
+  vec2 du = dFdx(vUV * 512.0), dv = dFdy(vUV * 512.0);
+  float lod = max(0.0, 0.5 * log2(max(dot(du, du), dot(dv, dv))));
+  vec3 albedo = pow(t.rgb / max(t.a, 0.004), vec3(2.2));
+  t.a = min(1.0, t.a * (1.0 + 0.28 * lod));
+  if (t.a < 0.35) discard;
+  float up = vTone.z;
+  vec3 c = albedo * (uSunColor * vTone.x * (0.32 + 0.4 * up) + uAmbient * (0.3 + 0.7 * vTone.y) * (0.45 + 0.55 * up));
+  float a = uCoverage > 0.5 ? sat((t.a - 0.35) / max(fwidth(t.a), 0.03) + 0.5) : 1.0;
   outColor = vec4(tonemap(c * vAir.a + vAir.rgb), a);
 }
 `;

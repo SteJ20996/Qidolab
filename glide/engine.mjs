@@ -302,8 +302,12 @@ function makeTerrain(L, D, P, N) {
     let warp = 0;
     const edge = smoothstep(0.45 * W, W, au);
     if (edge > 0) {
-      warp = 44 * (cell > 0 ? smoothstep(1.6 * cell, 4 * cell, 310) : 1) * N.noise(x / 310, z / 310);
-      warp += 17 * (cell > 0 ? smoothstep(1.6 * cell, 4 * cell, 117) : 1) * N.noise(x / 117 + 5.2, z / 117 + 9.1);
+      const keep = wl => (cell > 0 ? smoothstep(1.6 * cell, 4 * cell, wl) : 1);
+      warp = 44 * keep(310) * N.noise(x / 310, z / 310);
+      warp += 17 * keep(117) * N.noise(x / 117 + 5.2, z / 117 + 9.1);
+      // Buttresses and gullies: ribs drawn out down the fall line and set close together along the wall.
+      const lane = right ? 0 : 61.7, rib = 1 - Math.abs(N.noise(au / 230 + lane, z / 52));
+      warp += 10 * keep(52) * (rib * rib - 0.45) + 4.5 * keep(28) * N.noise(au / 150 - lane, z / 28 + 3.1);
       warp *= edge;
     }
     const du = au - W + warp, dzh = zH - z;
@@ -377,6 +381,141 @@ function axisPos(ax, value) {
 }
 
 const pause = () => new Promise(resolve => setTimeout(resolve, 0));
+
+// ---------------------------------------------------------------------------------------------
+// Ground cover: granite boulders, fallen logs and the undergrowth. Boulders and logs are solid;
+// the undergrowth is only seen.
+
+export const ROCK_STRIDE = 8;    // x, base y, z, yaw, radius, height above the base, sun, sky
+export const LOG_STRIDE = 12;    // x, y, z (middle of the axis), yaw, length, radius, pitch, kind (0 sequoia, 1 pine), sun, sky, tint, -
+export const PLANT_STRIDE = 8;   // x, y, z, seed, size, kind, sun, sky
+export const PLANT_KINDS = ['fern', 'shrub', 'grass', 'flowers'];
+
+function placeGroundCover(c) {
+  const { L, D, P, N, heightAt, normalAt, gridAt, groundSun, riverAt, lz, laneHalf, treeBuckets, hashCell, halfX, zT0, zT1 } = c;
+  const { Lc } = D, nrm = [0, 1, 0];
+  const hx0 = -halfX, hw = Math.ceil(2 * halfX / hashCell) + 1, hh = Math.ceil((zT1 - zT0) / hashCell) + 1;
+  const bucketIndex = (x, z) => clamp(Math.floor((z - zT0) / hashCell), 0, hh - 1) * hw + clamp(Math.floor((x - hx0) / hashCell), 0, hw - 1);
+  // true as soon as `test` holds for something in the cells within `reach` of x, z
+  const around = (list, x, z, reach, test) => {
+    const i0 = Math.max(0, Math.floor((x - reach - hx0) / hashCell)), i1 = Math.min(hw - 1, Math.floor((x + reach - hx0) / hashCell));
+    const j0 = Math.max(0, Math.floor((z - reach - zT0) / hashCell)), j1 = Math.min(hh - 1, Math.floor((z + reach - zT0) / hashCell));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const o of list[j * hw + i]) if (test(o)) return true;
+    return false;
+  };
+  const sunAt = (x, z) => gridAt(x, z, 0) * groundSun(x, z);
+
+  // Nothing solid at the launch, on the way into the ring or in it, or on the open line wherever it runs low.
+  const blocked = (x, z, r) => {
+    if (Math.hypot(x, z - PEAK_Z) < 60 + r) return true;
+    const ex = (x - lz.x) / (lz.r + 42 + r), ez = (z - (Lc - 45)) / ((z < Lc - 45 ? lz.r + 190 : lz.r + 95) + r);
+    if (ex * ex + ez * ez < 1.3) return true;
+    return z > D.zH && Math.abs(x - P.lineX(z)) < laneHalf(z) + r + 5 && P.lineY(z) - heightAt(P.lineX(z), z) < 28;
+  };
+  const nearTrunk = (x, z, r) => around(treeBuckets, x, z, r + 6, t => (t.x - x) ** 2 + (t.z - z) ** 2 < (r + 1.15 * t.rT + 0.6) ** 2);
+
+  // --- boulders: talus under the walls, a scatter on the floor and the rims, cobbles in the creek
+  const rr = mulberry32(L.seed * 53 + 11), rocks = [], rockBuckets = Array.from({ length: hw * hh }, () => []);
+  const RG = 6;
+  for (let z = zT0; z < zT1; z += RG) {
+    for (let x = -halfX + 4; x < halfX - 4; x += RG) {
+      const px = x + rr() * RG, pz = z + rr() * RG, roll = rr(), size = rr(), shape = rr(), yaw = rr() * TAU;
+      const ny = normalAt(px, pz, nrm)[1];
+      if (ny < 0.6) continue;
+      const cx = P.cx(pz), au = Math.abs(px - cx), W = P.width(pz, px >= cx);
+      const ground = heightAt(px, pz), rel = ground - P.floor(pz), creek = pz > D.zH + 8 && au < P.river(pz) + 2.5;
+      let p, r0, r1;
+      if (creek) { p = 0.1; r0 = 0.35; r1 = 1.3; }
+      else if (au > W - 10 && rel < 120) { p = 0.05 + 0.33 * smoothstep(0.62, 0.74, ny) * (1 - smoothstep(0.95, 0.99, ny)) * (1 - smoothstep(70, 120, rel)); r0 = 0.7; r1 = 5.5; }
+      else if (au <= W - 10) { p = 0.028 + 0.05 * P.gorgeZone(pz); r0 = 0.45; r1 = 2.2; }
+      else { p = 0.035; r0 = 0.8; r1 = 3.4; }
+      if (roll > p) continue;
+      const r = lerp(r0, r1, size * size);
+      if (blocked(px, pz, r) || nearTrunk(px, pz, r)) continue;
+      if (around(rockBuckets, px, pz, r + 5, o => (o.x - px) ** 2 + (o.z - pz) ** 2 < (0.85 * (r + o.r)) ** 2)) continue;
+      // set down on the lowest ground under it, so that it never hangs over a drop
+      let low = ground;
+      for (let k = 0; k < 4; k++) low = Math.min(low, heightAt(px + Math.cos(yaw + k * TAU / 4) * r * 0.75, pz + Math.sin(yaw + k * TAU / 4) * r * 0.75));
+      const rise = r * (creek ? 0.45 : 0.55 + 0.35 * shape);
+      const o = { x: px, y: low - 0.12 * rise, z: pz, yaw, r, ht: rise + (ground - low) };
+      rocks.push(o); rockBuckets[bucketIndex(px, pz)].push(o);
+    }
+  }
+
+  // --- fallen logs on the forest floor: old sequoias in the grove, pines and firs everywhere
+  const lr = mulberry32(L.seed * 61 + 3), logs = [];
+  const LG = 16;
+  for (let z = zT0; z < zT1; z += LG) {
+    for (let x = -halfX + 10; x < halfX - 10; x += LG) {
+      const px = x + lr() * LG, pz = z + lr() * LG, roll = lr(), pick = lr(), a = lr(), b = lr(), yaw = lr() * TAU;
+      const f = gridAt(px, pz, 2);
+      if (f < 0.2 || roll > 0.5 * f) continue;
+      const giant = pick < 0.4 * smoothstep(D.zF - 150, D.zF + 40, pz);
+      const len = giant ? 24 + 30 * a : 9 + 15 * a, rad = giant ? 1.1 + 1.1 * b : 0.3 + 0.35 * b;
+      const dx = Math.cos(yaw) * len / 2, dz = Math.sin(yaw) * len / 2;
+      const y1 = heightAt(px - dx, pz - dz) + rad * 0.72, y2 = heightAt(px + dx, pz + dz) + rad * 0.72;
+      let ok = !logs.some(o => Math.hypot(o.x - px, o.z - pz) < (o.len + len) / 2 + 2);
+      for (let k = 0; k <= 8 && ok; k++) {
+        const u = k / 8, qx = px - dx + 2 * dx * u, qz = pz - dz + 2 * dz * u, g = heightAt(qx, qz), bottom = lerp(y1, y2, u) - rad;
+        // neither bridging a hollow nor buried in a rise
+        if (bottom - g > 0.5 || g - bottom > 1.3 * rad) ok = false;
+        else if (normalAt(qx, qz, nrm)[1] < 0.88 || riverAt(qx, qz) || blocked(qx, qz, rad + 1) || nearTrunk(qx, qz, rad)) ok = false;
+        else if (around(rockBuckets, qx, qz, rad + 5, o => (o.x - qx) ** 2 + (o.z - qz) ** 2 < (rad + o.r + 0.3) ** 2)) ok = false;
+      }
+      // the length kept is along the log's own axis, from one end to the other
+      if (ok) logs.push({ x: px, y: (y1 + y2) / 2, z: pz, yaw, len: Math.hypot(len, y2 - y1), rad, pitch: Math.atan2(y2 - y1, len), kind: giant ? 0 : 1, tint: lr() });
+    }
+  }
+
+  // --- undergrowth: bracken in the grove, grass and flowers on the open floor, shrubs on the slopes
+  const pr = mulberry32(L.seed * 71 + 5), plants = [];
+  const PG = 3.2;
+  for (let z = zT0; z < zT1; z += PG) {
+    const cz = P.cx(z), x0 = Math.max(-halfX + 2, cz - P.width(z, false) - 150), x1 = Math.min(halfX - 2, cz + P.width(z, true) + 150);
+    for (let x = x0; x < x1; x += PG) {
+      const px = x + pr() * PG, pz = z + pr() * PG, roll = pr(), pick = pr(), size = pr(), seed = pr();
+      const ny = normalAt(px, pz, nrm)[1];
+      if (ny < 0.62) continue;
+      const f = gridAt(px, pz, 2), m = gridAt(px, pz, 3), cx = P.cx(pz), onFloor = Math.abs(px - cx) < P.width(pz, px >= cx) * 1.02;
+      let fern = 0, shrub = 0, grass = 0, flowers = 0;
+      if (f > 0.1) { fern = 0.82 * smoothstep(0.1, 0.45, f); shrub = 0.08; grass = 0.04; }
+      else if (onFloor) {
+        const grove = smoothstep(D.zF - 150, D.zF + 40, pz) * (1 - smoothstep(D.zM - 120, D.zM + 20, pz));
+        grass = 0.3 + 0.25 * m; fern = 0.22 * grove; shrub = 0.03 * (1 - grove);
+        flowers = 0.2 * m * smoothstep(0.15, 0.45, N.noise(px / 46 + 3.3, pz / 46 - 1.7));
+      } else { shrub = 0.1 * smoothstep(0.62, 0.78, ny); grass = 0.12 * smoothstep(0.75, 0.9, ny); }
+      const total = fern + shrub + grass + flowers;
+      if (roll >= total) continue;
+      const k = pick * total;
+      let kind = k < fern ? 0 : k < fern + shrub ? 1 : k < fern + shrub + grass ? 2 : 3;
+      if (riverAt(px, pz) || Math.hypot(px - lz.x, pz - lz.z) < lz.r + 2.5) continue;
+      if (kind === 1 && blocked(px, pz, 1)) kind = 2;
+      const reach = kind === 0 ? 0.8 + 1.1 * size : kind === 1 ? 0.7 + 1.4 * size * size : kind === 2 ? 0.3 + 0.35 * size : 0.28 + 0.25 * size;
+      if (nearTrunk(px, pz, 0.3 * reach)) continue;
+      plants.push(px, heightAt(px, pz) - 0.05, pz, seed, reach, kind, sunAt(px, pz), gridAt(px, pz, 1));
+    }
+  }
+
+  const rockData = new Float32Array(rocks.length * ROCK_STRIDE);
+  rocks.forEach((o, i) => rockData.set([o.x, o.y, o.z, o.yaw, o.r, o.ht, sunAt(o.x, o.z), gridAt(o.x, o.z, 1)], i * ROCK_STRIDE));
+  const logData = new Float32Array(logs.length * LOG_STRIDE);
+  logs.forEach((o, i) => logData.set([o.x, o.y, o.z, o.yaw, o.len, o.rad, o.pitch, o.kind, sunAt(o.x, o.z), gridAt(o.x, o.z, 1), o.tint, 0], i * LOG_STRIDE));
+  return { rocks: rockData, rockCount: rocks.length, logs: logData, logCount: logs.length, plants: new Float32Array(plants), plantCount: plants.length / PLANT_STRIDE };
+}
+
+/** Indexes points for lookups near a position: items of each cell, row by row. */
+function pointHash(count, X, Z, cell, x0, z0, width, depth) {
+  const w = Math.ceil(width / cell) + 1, h = Math.ceil(depth / cell) + 1;
+  const start = new Int32Array(w * h + 1), cellOf = new Int32Array(count);
+  for (let i = 0; i < count; i++) {
+    cellOf[i] = clamp(Math.floor((Z(i) - z0) / cell), 0, h - 1) * w + clamp(Math.floor((X(i) - x0) / cell), 0, w - 1);
+    start[cellOf[i] + 1]++;
+  }
+  for (let i = 0; i < w * h; i++) start[i + 1] += start[i];
+  const items = new Int32Array(count), fill = start.slice(0, w * h);
+  for (let i = 0; i < count; i++) items[fill[cellOf[i]]++] = i;
+  return { cell, x0, z0, w, h, start, items };
+}
 
 /**
  * Builds one level: terrain mesh data, baked light, trees and the rules that depend on them.
@@ -666,6 +805,17 @@ export async function buildWorld(L, { progress = () => {}, yieldToUI = false } =
     return shadow[j * lw + i];
   };
   for (let i = 0; i < count; i++) trees[i * TREE_STRIDE + 11] = groundSun(trees[i * TREE_STRIDE], trees[i * TREE_STRIDE + 2]);
+  await step(0.93);
+
+  // --- boulders, fallen logs and undergrowth
+  const gridAt = (x, z, ch) => {
+    const px = axisPos(ax, x), pz = axisPos(az, z);
+    const i = px | 0, j = pz | 0, fx = px - i, fz = pz - j, k = (j * nx + i) * 4 + ch, kn = k + nx * 4;
+    return ((light[k] + (light[k + 4] - light[k]) * fx) * (1 - fz) + (light[kn] + (light[kn + 4] - light[kn]) * fx) * fz) / 255;
+  };
+  const cover = placeGroundCover({ L, D, P, N, heightAt, normalAt, gridAt, groundSun, riverAt, lz, laneHalf, treeBuckets: buckets, hashCell, halfX, zT0, zT1 });
+  const R = cover.rocks;
+  cover.rockHash = pointHash(cover.rockCount, i => R[i * ROCK_STRIDE], i => R[i * ROCK_STRIDE + 2], 24, -halfX, zT0, 2 * halfX, zT1 - zT0);
   await step(0.97);
 
   // --- wind
@@ -689,6 +839,7 @@ export async function buildWorld(L, { progress = () => {}, yieldToUI = false } =
     river: { cx: P.cx, half: P.river, floor: P.floor },
     line: { x: P.lineX, y: P.lineY, half: laneHalf },
     trees, treeCount: count, treeHash, gates: made.filter(t => t.gate).map(t => t.index),
+    ...cover,
     lightmap: { data: lightmap, w: lw, h: lh, x0: -halfX, z0: zT0, res },
     wind, gustAt, hasWind: !!windSpec,
     bounds: { halfX, zMin: -210, zMax: Lc + 520 }
@@ -813,8 +964,8 @@ export function stepFlight(world, s, input, dt) {
   if (s.v > st.maxSpeed) st.maxSpeed = s.v;
   if (st.gateHeight === null && s.dLZ < LIMITS.gate) st.gateHeight = s.y - K.feet - lz.y;
 
-  // Trees
-  const hit = treeStep(world, s);
+  // Trees, boulders, logs
+  const hit = treeStep(world, s) || coverStep(world, s);
   if (hit) return finish(world, s, hit);
 
   // Ground, wingtips, bounds
@@ -867,6 +1018,37 @@ function treeStep(world, s) {
       const st = s.stats;
       st.near++; st.nearPoints += points; if (clear < st.bestNear) st.bestNear = clear;
       s.events.push({ type: 'near', points, clear, combo: s.combo, side: dx * cosP - dz * sinP > 0 ? 1 : -1 });
+    }
+  }
+  return null;
+}
+
+// A boulder is the dome above its base; a log is a rod. The feet and the pilot's body are tested, each with its own margin.
+function coverStep(world, s) {
+  const feet = s.y - GLIDER.feet, body = s.y - 0.5, R = world.rocks, H = world.rockHash;
+  if (R && H) {
+    const cx = Math.floor((s.x - H.x0) / H.cell), cz = Math.floor((s.z - H.z0) / H.cell);
+    for (let jz = Math.max(cz - 1, 0); jz <= Math.min(cz + 1, H.h - 1); jz++) {
+      for (let ix = Math.max(cx - 1, 0); ix <= Math.min(cx + 1, H.w - 1); ix++) {
+        const c = jz * H.w + ix;
+        for (let k = H.start[c]; k < H.start[c + 1]; k++) {
+          const o = H.items[k] * ROCK_STRIDE, dx = s.x - R[o], dz = s.z - R[o + 2], r = R[o + 4], ht = R[o + 5], d2 = dx * dx + dz * dz;
+          if (d2 > (r + 2) * (r + 2)) continue;
+          const inside = (dy, m) => d2 / ((r + m) * (r + m)) + (dy > 0 ? dy * dy / ((ht + m) * (ht + m)) : 0) < 1;
+          if (inside(feet - R[o + 1], 0.3) || inside(body - R[o + 1], 0.9)) return { reason: 'rock' };
+        }
+      }
+    }
+  }
+  const T = world.logs;
+  for (let i = 0; T && i < world.logCount; i++) {
+    const o = i * LOG_STRIDE, half = T[o + 4] / 2, rad = T[o + 5];
+    const ux = Math.cos(T[o + 3]) * Math.cos(T[o + 6]), uy = Math.sin(T[o + 6]), uz = Math.sin(T[o + 3]) * Math.cos(T[o + 6]);
+    const dx = s.x - T[o], dz = s.z - T[o + 2];
+    if (dx * dx + dz * dz > (half + rad + 3) ** 2) continue;
+    for (const [y, m] of [[feet, 0.3], [body, 0.9]]) {
+      const dy = y - T[o + 1], along = clamp(dx * ux + dy * uy + dz * uz, -half, half);
+      if (Math.hypot(dx - ux * along, dy - uy * along, dz - uz * along) < rad + m) return { reason: 'log' };
     }
   }
   return null;

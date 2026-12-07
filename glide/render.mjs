@@ -1,13 +1,15 @@
 // WebGL2 renderer for the canyon: terrain, sky, sequoias and the glider around the pilot.
 // Everything is generated here; there are no image or model files.
 
-import { TAU, TREE_STRIDE, TREE_ARCHETYPES, archetypeIndex, crownProfile, clamp, lerp, smoothstep, mulberry32 } from './engine.mjs';
+import { TAU, TREE_STRIDE, TREE_ARCHETYPES, ROCK_STRIDE, LOG_STRIDE, PLANT_STRIDE, archetypeIndex, crownProfile, clamp, lerp, smoothstep, mulberry32 } from './engine.mjs';
 import * as GLSL from './shaders.mjs';
 
 const NEAR = 0.4, FAR = 18000;
 const NEAR_TREES = [300, 210, 150];          // within this distance a tree gets its full crown, by type
 const LAST_TREES = [1e9, 4600, 2400];        // beyond this it is not drawn
 const INSTANCE_FLOATS = 12;
+// Ground cover: how far each kind is drawn (at full detail) and the size of the chunks it is kept in.
+const COVER = { rocks: { reach: 900, cell: 64 }, logs: { reach: 650, cell: 64 }, plants: { reach: 165, cell: 24 } };
 
 // ---------------------------------------------------------------------------------------------
 // GL helpers
@@ -185,6 +187,108 @@ function trunkVertices(rings, sides) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Ground cover meshes and the undergrowth atlas
+
+/** A boulder's starting shape: an icosahedron split once, as points on the unit sphere, three per face. */
+function rockVertices() {
+  const t = (1 + Math.sqrt(5)) / 2, unit = v => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
+  const V = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(unit);
+  const F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  const mid = (a, b) => unit([a[0] + b[0], a[1] + b[1], a[2] + b[2]]), out = [];
+  for (const [i, j, k] of F) {
+    const a = V[i], b = V[j], c = V[k], ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
+    for (const tri of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]) for (const p of tri) out.push(...p);
+  }
+  return new Float32Array(out);
+}
+
+/** A log: bark all round between its two ends, and the two cut ends. */
+function logVertices(sides) {
+  const v = [];
+  for (let k = 0; k < sides; k++) {
+    const a0 = k / sides * TAU, a1 = (k + 1) / sides * TAU;
+    v.push(a0, -1, 1, 0, a1, -1, 1, 0, a1, 1, 1, 0, a0, -1, 1, 0, a1, 1, 1, 0, a0, 1, 1, 0);
+    for (const e of [-1, 1]) v.push(0, e, 0, 1, a0, e, 1, 1, a1, e, 1, 1);
+  }
+  return new Float32Array(v);
+}
+
+/** Six cards a plant, each in two strips so that a frond can bend: card, across, up, -. */
+function plantVertices() {
+  const v = [];
+  for (let card = 0; card < 6; card++) {
+    for (const [v0, v1] of [[0, 0.5], [0.5, 1]]) v.push(card, -1, v0, 0, card, 1, v0, 0, card, 1, v1, 0, card, -1, v0, 0, card, 1, v1, 0, card, -1, v1, 0);
+  }
+  return new Float32Array(v);
+}
+
+/** Undergrowth in colour: a bracken frond, a shrub, a grass tuft and grass in flower, each growing up from the bottom of its cell. */
+function plantCanvas(size) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d'), cell = size / 2, rnd = mulberry32(4242), k = size / 512;
+  g.lineCap = 'round';
+  const rgb = (r, gg, b, jitter = 0.08) => { const j = 1 + (rnd() - 0.5) * 2 * jitter; return `rgb(${Math.round(clamp(r * j, 0, 1) * 255)},${Math.round(clamp(gg * j, 0, 1) * 255)},${Math.round(clamp(b * j, 0, 1) * 255)})`; };
+  const inCell = (index, draw) => {
+    const ox = (index % 2) * cell, oy = Math.floor(index / 2) * cell;
+    g.save(); g.beginPath(); g.rect(ox + 3, oy + 3, cell - 6, cell - 6); g.clip(); g.translate(ox, oy); draw(); g.restore();
+  };
+  const blade = (x0, y0, x1, y1, bend, width, colour) => {
+    g.strokeStyle = colour; g.lineWidth = width;
+    g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2 + bend, (y0 + y1) / 2, x1, y1); g.stroke();
+  };
+  // bracken: a stem up the middle and pinnae that shorten towards the tip
+  inCell(0, () => {
+    const cx = cell / 2, base = cell - 6, top = 10 * k;
+    blade(cx, base, cx + 4 * k, top, 6 * k, 3 * k, rgb(0.33, 0.42, 0.16));
+    for (let i = 0; i < 17; i++) {
+      const f = (i + 0.5) / 17, y = base - (base - top) * (0.12 + 0.86 * f), x = cx + 4 * k * f, len = (cell * 0.47) * Math.sin(Math.PI * (0.15 + 0.85 * (1 - f)) * 0.62 + 0.25) * (1 - 0.7 * f);
+      for (const side of [-1, 1]) {
+        const tone = rgb(0.23 + 0.1 * rnd(), 0.36 + 0.1 * rnd(), 0.10 + 0.05 * rnd());
+        for (let j = 0; j < 6; j++) {
+          const u = (j + 0.5) / 6, px = x + side * len * u, py = y - len * 0.22 * u, r = (8 - 4.5 * u) * k * (1 - 0.45 * f);
+          g.fillStyle = tone; g.beginPath(); g.ellipse(px, py - r * 0.3, r * 1.3, r * 0.8, side * -0.5, 0, TAU); g.fill();
+        }
+      }
+    }
+  });
+  // shrub: reddish stems and a dome of small leaves, darker underneath
+  inCell(1, () => {
+    const cx = cell / 2, base = cell - 6;
+    for (let i = 0; i < 9; i++) blade(cx + (rnd() - 0.5) * 30 * k, base, cx + (rnd() - 0.5) * cell * 0.8, base - cell * (0.35 + 0.35 * rnd()), (rnd() - 0.5) * 30 * k, 4 * k, rgb(0.36, 0.17, 0.10));
+    for (let i = 0; i < 900; i++) {
+      const a = rnd() * Math.PI, rr = Math.sqrt(rnd()), x = cx + Math.cos(a) * rr * cell * 0.46, y = base - Math.sin(a) * rr * cell * 0.82;
+      const light = clamp((base - y) / (cell * 0.8), 0, 1);
+      g.fillStyle = rgb(0.10 + 0.14 * light, 0.20 + 0.20 * light, 0.07 + 0.06 * light, 0.15);
+      g.beginPath(); g.ellipse(x, y, 5 * k, 3 * k, rnd() * Math.PI, 0, TAU); g.fill();
+    }
+  });
+  // grass: blades from a tight base, green with dry tips
+  const tuft = (count, dry) => {
+    const cx = cell / 2, base = cell - 6;
+    for (let i = 0; i < count; i++) {
+      const sx = cx + (rnd() - 0.5) * 50 * k, ex = cx + (rnd() - 0.5) * cell * 0.9, ey = base - cell * (0.45 + 0.5 * rnd());
+      const d = dry * rnd();
+      blade(sx, base, ex, ey, (rnd() - 0.5) * 40 * k, (2 + 1.5 * rnd()) * k, rgb(0.30 + 0.22 * d, 0.40 + 0.08 * d, 0.13 + 0.08 * d, 0.12));
+    }
+  };
+  inCell(2, () => tuft(70, 0.6));
+  // grass in flower: lupine blue, yellow and white heads above the blades
+  inCell(3, () => {
+    tuft(40, 0.4);
+    const colours = [[0.42, 0.40, 0.82], [0.95, 0.80, 0.22], [0.92, 0.92, 0.86]];
+    for (let i = 0; i < 26; i++) {
+      const c = colours[Math.floor(rnd() * 3)], x = cell / 2 + (rnd() - 0.5) * cell * 0.75, y = cell * (0.08 + 0.45 * rnd());
+      blade(x, y + 30 * k, x, y, 0, 2 * k, rgb(0.35, 0.45, 0.15));
+      g.fillStyle = rgb(c[0], c[1], c[2], 0.1);
+      for (let j = 0; j < 5; j++) { g.beginPath(); g.arc(x + (rnd() - 0.5) * 8 * k, y + j * 4 * k, 4 * k, 0, TAU); g.fill(); }
+    }
+  });
+  return canvas;
+}
+
+// ---------------------------------------------------------------------------------------------
 // The glider as the pilot sees it. Coordinates are metres from the middle of the control bar:
 // x right, y up, z forward.
 
@@ -257,7 +361,10 @@ export function createRenderer(canvas) {
     sky: program(gl, GLSL.SKY_VS, GLSL.SKY_FS, ['uNoise']),
     trunk: program(gl, GLSL.TRUNK_VS, GLSL.TRUNK_FS, ['uNoise']),
     crown: program(gl, GLSL.CROWN_VS, GLSL.CROWN_FS, ['uFoliage']),
-    frame: program(gl, GLSL.FRAME_VS, GLSL.FRAME_FS)
+    frame: program(gl, GLSL.FRAME_VS, GLSL.FRAME_FS),
+    rock: program(gl, GLSL.ROCK_VS, GLSL.ROCK_FS, ['uNoise']),
+    log: program(gl, GLSL.LOG_VS, GLSL.TRUNK_FS, ['uNoise']),
+    plant: program(gl, GLSL.PLANT_VS, GLSL.PLANT_FS, ['uPlants'])
   };
 
   // --- textures shared by every level
@@ -279,7 +386,25 @@ export function createRenderer(canvas) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
+  const plantTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, plantTex);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, plantCanvas(512));
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 4);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
   // --- meshes shared by every level
+  const coverMeshes = {
+    rocks: { data: rockVertices(), size: 3, attribs: 2 },
+    logs: { data: logVertices(12), size: 4, attribs: 3 },
+    plants: { data: plantVertices(), size: 4, attribs: 2 }
+  };
+  for (const mesh of Object.values(coverMeshes)) { mesh.buffer = buffer(gl, gl.ARRAY_BUFFER, mesh.data); mesh.count = mesh.data.length / mesh.size; }
+
   const instanceBuffer = gl.createBuffer();
   const instanced = () => {
     gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
@@ -337,11 +462,81 @@ export function createRenderer(canvas) {
   const viewProj = new Float32Array(16);
   let shade = 1;
 
+  /**
+   * Ground cover of one kind for one level: instances sorted into square chunks row by row, in one buffer
+   * that never changes. Each frame draws the runs of neighbouring chunks that are in view.
+   */
+  function coverLayer(name, data, stride, count, world) {
+    const { cell, reach } = COVER[name], mesh = coverMeshes[name], b = world.bounds;
+    const x0 = -b.halfX, z0 = b.zMin - 40, w = Math.ceil(2 * b.halfX / cell) + 1, h = Math.ceil((b.zMax + 700 - z0) / cell) + 1;
+    const start = new Int32Array(w * h + 1), of = new Int32Array(count);
+    for (let i = 0; i < count; i++) {
+      of[i] = clamp(Math.floor((data[i * stride + 2] - z0) / cell), 0, h - 1) * w + clamp(Math.floor((data[i * stride] - x0) / cell), 0, w - 1);
+      start[of[i] + 1]++;
+    }
+    for (let i = 0; i < w * h; i++) start[i + 1] += start[i];
+    const sorted = new Float32Array(Math.max(count, 1) * stride), fill = start.slice(0, w * h);
+    for (let i = 0; i < count; i++) sorted.set(data.subarray(i * stride, (i + 1) * stride), fill[of[i]]++ * stride);
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, mesh.size, gl.FLOAT, false, 0, 0);
+    const instances = buffer(gl, gl.ARRAY_BUFFER, sorted);
+    for (let a = 0; a < mesh.attribs; a++) { gl.enableVertexAttribArray(4 + a); gl.vertexAttribDivisor(4 + a, 1); }
+    gl.bindVertexArray(null);
+    // how far a piece can reach out of its chunk: half a log's length, or a little more than a boulder's or a plant's size
+    let margin = 0;
+    const extent = name === 'logs' ? 0.5 : 1.6;
+    for (let i = 0; i < count; i++) margin = Math.max(margin, data[i * stride + 4] * extent);
+    return { name, vao, instances, mesh, stride, start, w, h, cell, x0, z0, reach, margin: margin + cell * 0.72, runs: [] };
+  }
+
+  // The runs of chunks within reach and inside the view's wedge on the ground.
+  function coverRuns(layer, view, reach, tanLimit) {
+    const { w, h, cell, x0, z0, start, margin, runs } = layer;
+    runs.length = 0;
+    const ex = view.x, ez = view.z, fx = Math.sin(view.yaw), fz = Math.cos(view.yaw);
+    const i0 = Math.max(0, Math.floor((ex - reach - x0) / cell)), i1 = Math.min(w - 1, Math.floor((ex + reach - x0) / cell));
+    const j0 = Math.max(0, Math.floor((ez - reach - z0) / cell)), j1 = Math.min(h - 1, Math.floor((ez + reach - z0) / cell));
+    for (let j = j0; j <= j1; j++) {
+      let first = -1, end = -1;
+      for (let i = i0; i <= i1 + 1; i++) {
+        let seen = false;
+        if (i <= i1) {
+          const dx = x0 + (i + 0.5) * cell - ex, dz = z0 + (j + 0.5) * cell - ez, f = dx * fx + dz * fz;
+          seen = Math.hypot(dx, dz) - margin < reach && f > -margin - 12 && Math.abs(dx * fz - dz * fx) - margin < (f + margin + 12) * tanLimit;
+        }
+        const c = j * w + i;
+        if (seen) { if (first < 0) first = start[c]; end = start[c + 1]; }
+        else if (first >= 0) { if (end > first) runs.push(first, end - first); first = -1; }
+      }
+    }
+    return runs;
+  }
+
+  const stats = { rocks: 0, logs: 0, plants: 0, trees: 0 };
+  function drawCover(layer, pr, view, reach, tanLimit) {
+    const runs = coverRuns(layer, view, reach, tanLimit);
+    stats[layer.name] = 0;
+    for (let r = 1; r < runs.length; r += 2) stats[layer.name] += runs[r];
+    if (!runs.length) return;
+    gl.uniform1f(pr.u('uReach'), reach);
+    gl.bindVertexArray(layer.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, layer.instances);
+    const bytes = layer.stride * 4;
+    for (let r = 0; r < runs.length; r += 2) {
+      for (let a = 0; a < layer.mesh.attribs; a++) gl.vertexAttribPointer(4 + a, 4, gl.FLOAT, false, bytes, runs[r] * bytes + a * 16);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, layer.mesh.count, runs[r + 1]);
+    }
+  }
+
   function setWorld(world) {
     if (lv) {
       gl.deleteVertexArray(lv.vao);
       for (const b of lv.buffers) gl.deleteBuffer(b);
       gl.deleteTexture(lv.lightmap);
+      for (const layer of lv.cover) { gl.deleteVertexArray(layer.vao); gl.deleteBuffer(layer.instances); }
     }
     const { nx, nz, xs, zs, h, normals, light } = world.grid, n = nx * nz, zH = world.derived.zH;
     const pos = new Float32Array(n * 5);
@@ -392,8 +587,13 @@ export function createRenderer(canvas) {
       inst[o + 4] = T[s + 3]; inst[o + 5] = T[s + 5]; inst[o + 6] = T[s + 9]; inst[o + 7] = T[s + 10];
       inst[o + 8] = TREE_ARCHETYPES[kind[i]].crownBase; inst[o + 9] = T[s + 11]; inst[o + 10] = T[s + 6]; inst[o + 11] = T[s + 4];
     }
+    const cover = [
+      coverLayer('rocks', world.rocks, ROCK_STRIDE, world.rockCount, world),
+      coverLayer('logs', world.logs, LOG_STRIDE, world.logCount, world),
+      coverLayer('plants', world.plants, PLANT_STRIDE, world.plantCount, world)
+    ];
     lv = {
-      world, vao, buffers, lightmap, indexCount: index.length, air: atmosphere(world.level),
+      world, vao, buffers, lightmap, cover, indexCount: index.length, air: atmosphere(world.level),
       rect: [lm.x0, lm.z0, 1 / (lm.w * lm.res), 1 / (lm.h * lm.res)],
       lines: [world.derived.startH + 760, world.derived.startH + 520],
       count, inst, kind, type, bucket: new Uint8Array(count), order: new Uint32Array(count), distance: new Float32Array(count),
@@ -489,6 +689,7 @@ export function createRenderer(canvas) {
     shade += (lit - shade) * 0.2;
 
     // --- terrain
+    const tanLimit = Math.max(tanV, tanV * aspect) * 1.25 + 0.2, detail = 0.55 + 0.45 * clamp(view.detail ?? 1, 0, 1);
     let pr = prog.terrain;
     common(pr);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
@@ -499,11 +700,23 @@ export function createRenderer(canvas) {
     gl.uniform1f(pr.u('uShadowStrength'), view.frame ? 0.85 * (1 - smoothstep(30, 120, agl)) * shade : 0);
     gl.uniform1f(pr.u('uTime'), view.time);
     gl.uniform2fv(pr.u('uLines'), lv.lines);
+    gl.uniform1f(pr.u('uUnder'), COVER.plants.reach * detail);
     gl.bindVertexArray(lv.vao);
     gl.drawElements(gl.TRIANGLES, lv.indexCount, gl.UNSIGNED_INT, 0);
 
+    // --- boulders and fallen logs
+    const [rocks, logs, plants] = lv.cover;
+    pr = prog.rock;
+    common(pr);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+    drawCover(rocks, pr, view, rocks.reach * detail, tanLimit);
+    pr = prog.log;
+    common(pr);
+    drawCover(logs, pr, view, logs.reach * detail, tanLimit);
+
     // --- trees
-    const trees = loadTrees(view, Math.max(tanV, tanV * aspect) * 1.25 + 0.2);
+    const trees = loadTrees(view, tanLimit);
+    stats.trees = trees.total;
     if (trees.total) {
       pr = prog.trunk;
       common(pr);
@@ -528,6 +741,16 @@ export function createRenderer(canvas) {
       }
       if (coverage) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     }
+
+    // --- undergrowth
+    pr = prog.plant;
+    common(pr);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, plantTex);
+    gl.uniform1f(pr.u('uCoverage'), coverage ? 1 : 0);
+    gl.uniform1f(pr.u('uTime'), view.time);
+    if (coverage) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    drawCover(plants, pr, view, plants.reach * detail, tanLimit);
+    if (coverage) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
 
     // --- sky
     pr = prog.sky;
@@ -572,5 +795,5 @@ export function createRenderer(canvas) {
     };
   }
 
-  return { gl, canvas, setWorld, render, project, get lost() { return gl.isContextLost(); } };
+  return { gl, canvas, setWorld, render, project, stats, get lost() { return gl.isContextLost(); } };
 }

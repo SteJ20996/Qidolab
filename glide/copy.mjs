@@ -56,13 +56,15 @@ export const COPY = {
     landed: '著陸成功',
     failed: '飛行失敗',
     reason: {
-      tree: '撞上紅杉', slope: '撞上山坡', hard: '重著陸', fast: '速度過快', steep: '角度太陡', off: '偏離落點',
+      tree: '撞上紅杉', slope: '撞上山坡', rock: '撞上岩石', log: '撞上倒木', hard: '重著陸', fast: '速度過快', steep: '角度太陡', off: '偏離落點',
       away: '飛出峽谷', bank: '翼尖先著地', water: '掉進河裡'
     },
     detail: {
       trunk: '正面撞上樹幹。',
       crown: '衝進了樹冠。',
       slope: '撞上山坡，沒有可以落腳的地方。',
+      rock: '撞上一塊花崗岩大石。',
+      log: '撞上橫在地上的倒木。',
       hard: '以每秒 {sink} 公尺砸向地面，超過每秒 {max} 公尺就是墜落。',
       fast: '觸地時速 {v} 公里，上限是時速 {max} 公里。落地前要煞車。',
       steep: '觸地下沉每秒 {sink} 公尺、進場角 {angle}°；上限是每秒 {maxSink} 公尺、{maxAngle}°。',
@@ -148,13 +150,15 @@ export const COPY = {
     landed: '着陆成功',
     failed: '飞行失败',
     reason: {
-      tree: '撞上红杉', slope: '撞上山坡', hard: '重着陆', fast: '速度过快', steep: '角度太陡', off: '偏离落点',
+      tree: '撞上红杉', slope: '撞上山坡', rock: '撞上岩石', log: '撞上倒木', hard: '重着陆', fast: '速度过快', steep: '角度太陡', off: '偏离落点',
       away: '飞出峡谷', bank: '翼尖先着地', water: '掉进河里'
     },
     detail: {
       trunk: '正面撞上树干。',
       crown: '冲进了树冠。',
       slope: '撞上山坡，没有可以落脚的地方。',
+      rock: '撞上一块花岗岩巨石。',
+      log: '撞上横在地上的倒木。',
       hard: '以每秒 {sink} 米砸向地面，超过每秒 {max} 米就是坠落。',
       fast: '触地时速 {v} 公里，上限是时速 {max} 公里。落地前要刹车。',
       steep: '触地下沉每秒 {sink} 米、进场角 {angle}°；上限是每秒 {maxSink} 米、{maxAngle}°。',
@@ -240,13 +244,15 @@ export const COPY = {
     landed: 'Landed',
     failed: 'Flight failed',
     reason: {
-      tree: 'Hit a sequoia', slope: 'Hit the slope', hard: 'Heavy landing', fast: 'Too fast', steep: 'Too steep', off: 'Missed the ring',
+      tree: 'Hit a sequoia', slope: 'Hit the slope', rock: 'Hit a boulder', log: 'Hit a fallen log', hard: 'Heavy landing', fast: 'Too fast', steep: 'Too steep', off: 'Missed the ring',
       away: 'Left the canyon', bank: 'Wingtip first', water: 'Into the river'
     },
     detail: {
       trunk: 'Straight into the trunk.',
       crown: 'Into the crown.',
       slope: 'Into the slope, with nowhere to put your feet.',
+      rock: 'Into a granite boulder.',
+      log: 'Into a log lying across the ground.',
       hard: 'You met the ground at {sink} m/s. Past {max} m/s it is a crash.',
       fast: 'You touched down at {v} km/h. The limit is {max} km/h, so brake before the ground.',
       steep: 'You came down at {sink} m/s on a {angle}° approach. The limits are {maxSink} m/s and {maxAngle}°.',
@@ -332,13 +338,15 @@ export const COPY = {
     landed: 'Aterrizaje logrado',
     failed: 'Vuelo fallido',
     reason: {
-      tree: 'Chocaste con una secuoya', slope: 'Chocaste con la ladera', hard: 'Aterrizaje duro', fast: 'Demasiado rápido', steep: 'Demasiado inclinado',
+      tree: 'Chocaste con una secuoya', slope: 'Chocaste con la ladera', rock: 'Chocaste con una roca', log: 'Chocaste con un tronco caído', hard: 'Aterrizaje duro', fast: 'Demasiado rápido', steep: 'Demasiado inclinado',
       off: 'Fuera del anillo', away: 'Saliste del cañón', bank: 'La punta del ala primero', water: 'Al río'
     },
     detail: {
       trunk: 'De frente contra el tronco.',
       crown: 'Directo a la copa.',
       slope: 'Contra la ladera, sin dónde poner los pies.',
+      rock: 'Contra una roca de granito.',
+      log: 'Contra un tronco tendido en el suelo.',
       hard: 'Llegaste al suelo a {sink} m/s. Más de {max} m/s es una caída.',
       fast: 'Tocaste tierra a {v} km/h. El límite es {max} km/h: frena antes del suelo.',
       steep: 'Bajabas a {sink} m/s con un ángulo de {angle}°. Los límites son {maxSink} m/s y {maxAngle}°.',

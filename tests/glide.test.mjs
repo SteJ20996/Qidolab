@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
-import { LEVELS, GLIDER, LIMITS, SCORE, TREE_STRIDE, buildWorld, createFlight, launch, stepFlight, scoreLanding } from '../glide/engine.mjs';
+import { LEVELS, GLIDER, LIMITS, SCORE, TREE_STRIDE, ROCK_STRIDE, LOG_STRIDE, PLANT_STRIDE, PLANT_KINDS, buildWorld, createFlight, launch, stepFlight, scoreLanding } from '../glide/engine.mjs';
 import { createPilot, pilotInput } from '../glide/pilot.mjs';
 import { COPY, LANGUAGES, translate, pickLanguage } from '../glide/copy.mjs';
 import { languageCodes } from '../language-url.mjs';
@@ -15,11 +15,16 @@ const html = readFileSync(new URL('index.html', folder), 'utf8');
 const worlds = [];
 for (const level of LEVELS) worlds.push(await buildWorld(level));
 
-/** Level ground with no wind, and only the trees it is given: the flight rules on their own. */
-function field({ lz = { x: 0, y: 0, z: 400, r: 20 }, startY = 400, normal = [0, 1, 0], river = false, trees = [] } = {}) {
+/** Level ground with no wind, and only the trees, boulders and logs it is given: the flight rules on their own. */
+function field({ lz = { x: 0, y: 0, z: 400, r: 20 }, startY = 400, normal = [0, 1, 0], river = false, trees = [], rocks = [], logs = [] } = {}) {
   const data = new Float32Array(trees.length * TREE_STRIDE);
   trees.forEach((t, i) => data.set([t.x, 0, t.z, t.height ?? 70, t.trunk ?? 3, t.crown ?? 9, 0, 0, 0, 0, 1, 1], i * TREE_STRIDE));
+  const rockData = new Float32Array(rocks.length * ROCK_STRIDE), logData = new Float32Array(logs.length * LOG_STRIDE);
+  rocks.forEach((r, i) => rockData.set([r.x, r.y ?? 0, r.z, 0, r.r, r.height, 1, 1], i * ROCK_STRIDE));
+  logs.forEach((l, i) => logData.set([l.x, l.y, l.z, l.yaw ?? 0, l.length, l.radius, 0, 1, 1, 1, 0, 0], i * LOG_STRIDE));
   return {
+    rocks: rockData, rockCount: rocks.length, logs: logData, logCount: logs.length,
+    rockHash: { cell: 1e6, x0: -5e5, z0: -5e5, w: 1, h: 1, start: Uint32Array.of(0, rocks.length), items: Uint32Array.from(rocks.keys()) },
     level: LEVELS[0], lz, start: { x: 0, y: startY, z: 0, heading: 0 },
     heightAt: () => 0,
     normalAt: (x, z, out = [0, 1, 0]) => { out[0] = normal[0]; out[1] = normal[1]; out[2] = normal[2]; return out; },
@@ -111,6 +116,60 @@ test('a level is the same canyon every time it is built', async () => {
   assert.ok(bytes(again.trees).equals(bytes(first.trees)), 'trees');
   assert.ok(bytes(again.grid.h).equals(bytes(first.grid.h)), 'terrain');
   assert.ok(bytes(again.grid.light).equals(bytes(first.grid.light)), 'baked light');
+  for (const key of ['rocks', 'logs', 'plants']) assert.ok(bytes(again[key]).equals(bytes(first[key])), key);
+});
+
+test('boulders, fallen logs and undergrowth lie on the ground and keep clear of the launch, the ring and the open line', () => {
+  worlds.forEach((world, i) => {
+    const level = LEVELS[i], { lz, line } = world, at = `level ${level.id}`;
+    assert.ok(world.rockCount > 1000 && world.plantCount > 10000 && world.logCount > 10, `${at}: ${world.rockCount} boulders, ${world.logCount} logs, ${world.plantCount} plants`);
+    if (i) assert.ok(world.logCount > worlds[i - 1].logCount, `${at}: more logs in a denser forest`);
+    const clearOfRing = (x, z, r, what) => assert.ok(Math.hypot(x - lz.x, z - lz.z) > lz.r + 40 + r, `${at}: ${what} on the way into the ring`);
+    const clearOfLaunch = (x, z, what) => assert.ok(Math.hypot(x, z) > 55, `${at}: ${what} at the launch`);
+    // where the planned line runs within 28 m of the ground, nothing solid lies across it
+    const clearOfLine = (x, z, r, what) => {
+      if (z < world.derived.zH || line.y(z) - world.heightAt(line.x(z), z) >= 28) return;
+      assert.ok(Math.abs(x - line.x(z)) > line.half(z) + r + 4, `${at}: ${what} on the open line at z ${z.toFixed(0)}`);
+    };
+    for (let k = 0; k < world.rockCount; k++) {
+      const o = k * ROCK_STRIDE, [x, base, z, , r, height] = world.rocks.subarray(o, o + ROCK_STRIDE), ground = world.heightAt(x, z);
+      assert.ok(base <= ground + 0.05 && base + height > ground + 0.1, `${at}: boulder ${k} sits on the ground`);
+      clearOfRing(x, z, r, 'a boulder'); clearOfLaunch(x, z, 'a boulder'); clearOfLine(x, z, r, 'a boulder');
+    }
+    for (let k = 0; k < world.logCount; k++) {
+      const o = k * LOG_STRIDE, [x, y, z, yaw, length, radius, pitch] = world.logs.subarray(o, o + LOG_STRIDE);
+      for (let u = -0.5; u <= 0.5; u += 0.125) {
+        const flat = Math.cos(pitch) * length * u, px = x + Math.cos(yaw) * flat, pz = z + Math.sin(yaw) * flat, py = y + Math.sin(pitch) * length * u, ground = world.heightAt(px, pz);
+        assert.ok(py - radius - ground < 0.6 && ground - (py - radius) < 1.4 * radius, `${at}: log ${k} lies on the ground`);
+        assert.equal(world.riverAt(px, pz), false, `${at}: log ${k} lies in the creek`);
+        clearOfRing(px, pz, radius, 'a log'); clearOfLaunch(px, pz, 'a log'); clearOfLine(px, pz, radius, 'a log');
+      }
+    }
+    for (let k = 0; k < world.plantCount; k++) {
+      const o = k * PLANT_STRIDE, x = world.plants[o], z = world.plants[o + 2];
+      assert.ok(Math.hypot(x - lz.x, z - lz.z) > lz.r + 2, `${at}: a plant in the ring would hide it`);
+      assert.ok(Number.isInteger(world.plants[o + 5]) && world.plants[o + 5] < PLANT_KINDS.length);
+      assert.ok(Math.abs(world.plants[o + 1] - world.heightAt(x, z)) < 0.2, `${at}: plant ${k} floats`);
+    }
+  });
+});
+
+test('a boulder or a log in the way ends the flight, and one that is cleared does not', () => {
+  // launched with the feet 1.6 m up, the glider settles onto the grass about 6 m on
+  const low = f => { f.y = GLIDER.feet + 1.6; };
+  const boulder = fly(field({ rocks: [{ x: 0, z: 4.5, r: 1.5, height: 2 }] }), {}, { seconds: 5, prepare: low });
+  assert.equal(boulder.s.result.reason, 'rock');
+  const aside = fly(field({ rocks: [{ x: 5, z: 4.5, r: 1.5, height: 2 }] }), {}, { seconds: 5, prepare: low });
+  assert.notEqual(aside.s.result.reason, 'rock');
+  const pebble = fly(field({ rocks: [{ x: 0, z: 2.4, r: 0.5, height: 0.3 }] }), {}, { seconds: 5, prepare: low });
+  assert.notEqual(pebble.s.result.reason, 'rock', 'a low stone passes under the feet');
+
+  const across = { x: 0, y: 0.6, z: 4, yaw: 0, length: 20, radius: 0.6 };
+  assert.equal(fly(field({ logs: [across] }), {}, { seconds: 5, prepare: low }).s.result.reason, 'log');
+  assert.notEqual(fly(field({ logs: [{ ...across, x: 12 }] }), {}, { seconds: 5, prepare: low }).s.result.reason, 'log', 'past the end of the log');
+  const high = fly(field({ logs: [across] }), {}, { seconds: 5, prepare: f => { f.y = GLIDER.feet + 4.5; } });
+  assert.notEqual(high.s.result?.reason, 'log');
+  for (const [code] of LANGUAGES) for (const reason of ['rock', 'log']) assert.ok(COPY[code].reason[reason] && COPY[code].detail[reason], `${code}: ${reason}`);
 });
 
 test('hands off, the glider keeps flying forward and sinks slowly', () => {
@@ -245,7 +304,7 @@ test('flying on with no hands ends against the canyon, and the reason is named',
   for (const world of [worlds[2], worlds[4]]) {
     const { s } = fly(world, {}, { seconds: 400 });
     assert.equal(s.result.success, false);
-    assert.ok(['tree', 'slope', 'off', 'hard', 'water'].includes(s.result.reason), s.result.reason);
+    assert.ok(['tree', 'slope', 'rock', 'log', 'off', 'hard', 'water'].includes(s.result.reason), s.result.reason);
     for (const [code] of LANGUAGES) assert.equal(typeof COPY[code].reason[s.result.away ? 'away' : s.result.reason], 'string');
   }
 });
@@ -297,7 +356,7 @@ test('the words are complete in the four site languages', () => {
   for (const [code] of LANGUAGES) {
     walk(COPY['zh-TW'], COPY[code], code, code);
     assert.equal(COPY[code].levels.length, LEVELS.length);
-    for (const reason of ['tree', 'slope', 'hard', 'fast', 'steep', 'off', 'away', 'bank', 'water']) assert.ok(COPY[code].reason[reason], `${code}: ${reason}`);
+    for (const reason of ['tree', 'slope', 'rock', 'log', 'hard', 'fast', 'steep', 'off', 'away', 'bank', 'water']) assert.ok(COPY[code].reason[reason], `${code}: ${reason}`);
     for (const cause of ['stall', 'spiral', 'speed', 'sink']) assert.ok(COPY[code].upset[cause] && COPY[code].cause[cause] && COPY[code].warn[cause === 'spiral' ? 'bank' : cause]);
     assert.match(COPY[code].goal, /40/, 'the landing limit is stated');
   }
