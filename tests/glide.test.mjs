@@ -156,6 +156,33 @@ test('boulders, fallen logs and undergrowth lie on the ground and keep clear of 
   });
 });
 
+test('the water wanders inside its gravel channel, and a landing ends in the creek only where the water is', () => {
+  worlds.forEach((world, i) => {
+    const at = `level ${LEVELS[i].id}`, R = world.river, zH = world.derived.zH;
+    let gravel = 0, prev = null;
+    for (let z = zH + 50; z < world.level.course + 200; z += 2) {
+      const cx = R.cx(z), half = R.half(z), wx = R.waterX(z), wHalf = R.waterHalf(z);
+      assert.ok(wHalf >= 0.5 * half && wHalf <= 0.86 * half, `${at}: water ${wHalf.toFixed(2)} m wide in a ${half.toFixed(2)} m channel at z ${z}`);
+      assert.ok(Math.abs(wx - cx) + wHalf <= 1.05 * half + 1e-3, `${at}: the water leaves its channel at z ${z}`);
+      // the middle of the water is water; the gravel across the channel from it is dry ground
+      assert.equal(world.riverAt(wx, z), true, `${at}: the middle of the water at z ${z}`);
+      const far = wx > cx ? cx - 0.98 * half : cx + 0.98 * half;
+      if (Math.abs(far - wx) > wHalf + 0.05) assert.equal(world.riverAt(far, z), false, `${at}: the gravel at z ${z}`);
+      if (half - Math.abs(wx - cx) - wHalf > 1.5) gravel++;
+      // it wanders, but smoothly
+      if (prev !== null) assert.ok(Math.abs(wx - cx - prev) < 0.6, `${at}: the water jumps sideways at z ${z}`);
+      prev = wx - cx;
+      assert.ok(Math.abs(R.bend(z)) <= 1 && Math.abs(R.drift(z)) < 1.5, `${at}: the creek's bend and drift at z ${z}`);
+    }
+    assert.ok(gravel > 50, `${at}: a bar of gravel shows beside the water at only ${gravel} of the points`);
+    // no undergrowth stands in the water, with room for the drawn edge to wander
+    for (let k = 0; k < world.plantCount; k++) {
+      const o = k * PLANT_STRIDE, x = world.plants[o], z = world.plants[o + 2];
+      assert.ok(!(z > zH + 8 && Math.abs(x - R.waterX(z)) < R.waterHalf(z) + 1.2), `${at}: plant ${k} grows in the creek`);
+    }
+  });
+});
+
 test('a boulder or a log in the way ends the flight, and one that is cleared does not', () => {
   // launched with the feet 1.6 m up, the glider settles onto the grass about 6 m on
   const low = f => { f.y = GLIDER.feet + 1.6; };

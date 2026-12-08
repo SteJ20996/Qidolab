@@ -279,13 +279,25 @@ function makeProfiles(L, D, N, rnd) {
   });
   const left = side(13.7), right = side(41.3);
 
-  // Creek, wider where the meadow opens.
+  // Creek, wider where the meadow opens: the gravel channel cut into the floor.
   const river = tab(curve([[zH, 2.8], [zF, 4.2], [zM, 5.0], [zM + 110, 8.5], [Lc + 600, 9.5]]));
+  // How the channel bends (1: hard towards +x) and which way it runs (dx/dz).
+  const bend = tab(z => clamp((S(cx, z + 12) - 2 * S(cx, z) + S(cx, z - 12)) / 144 * 160, -1, 1));
+  const drift = tab(z => (S(cx, z + 3) - S(cx, z - 3)) / 6);
+  // The water itself is narrower than the channel and wanders in it: towards the outside of each bend, and from
+  // side to side between them, so gravel shows on one bank and then the other. It is the water a landing ends in.
+  const unit = v => clamp(v, -1, 1);
+  const waterHalf = tab(z => S(river, z) * (0.55 + 0.15 * (1 + unit(N.noise(z / 37 + 5.1, 2.3)))) * smoothstep(zH + 8, zH + 46, z));
+  const waterShift = tab(z => {
+    const room = Math.max(0, 1.05 * S(river, z) - S(waterHalf, z));
+    return clamp(room * (0.75 * unit(N.noise(z / 52 + 1.7, 8.9)) - 0.6 * S(bend, z)), -room, room);
+  });
 
   const lineY = tab(z => Math.max(0, path(z)));
 
   return {
     z0, z1, cx: z => S(cx, z), floor: z => S(floor, z), river: z => S(river, z),
+    waterX: z => S(cx, z) + S(waterShift, z), waterHalf: z => S(waterHalf, z), bend: z => S(bend, z), drift: z => S(drift, z),
     width: (z, r) => S(r ? right.w : left.w, z), rim: (z, r) => S(r ? right.rim : left.rim, z), cliff: (z, r) => S(r ? right.cliff : left.cliff, z),
     lineX: z => S(line, z), lineY: z => S(lineY, z),
     lzX, gorgeZone
@@ -501,7 +513,9 @@ async function placeGroundCover(c, breathe) {
       if (roll >= total) continue;
       const k = pick * total;
       let kind = k < fern ? 0 : k < fern + shrub ? 1 : k < fern + shrub + grass ? 2 : 3;
-      if (riverAt(px, pz) || Math.hypot(px - lz.x, pz - lz.z) < lz.r + 2.5) continue;
+      // clear of the water with room for its edge to wander, and thinner on the gravel of the channel
+      const wet = pz > D.zH + 8 && Math.abs(px - P.waterX(pz)) < P.waterHalf(pz) + 1.2;
+      if (wet || Math.hypot(px - lz.x, pz - lz.z) < lz.r + 2.5 || (pz > D.zH + 8 && Math.abs(px - cx) < P.river(pz) && roll > 0.35 * total)) continue;
       if (kind === 1 && blocked(px, pz, 1)) kind = 2;
       const reach = kind === 0 ? 0.8 + 1.1 * size : kind === 1 ? 0.7 + 1.4 * size * size : kind === 2 ? 0.3 + 0.35 * size : 0.28 + 0.25 * size;
       if (nearTrunk(px, pz, 0.3 * reach)) continue;
@@ -648,7 +662,7 @@ export async function buildWorld(L, { progress = () => {}, yieldToUI = false } =
 
   // --- forest
   const lz = { x: P.lzX, y: 0, z: Lc, r: L.lzRadius };
-  const riverAt = (x, z) => z > D.zH + 8 && Math.abs(x - P.cx(z)) < P.river(z);
+  const riverAt = (x, z) => z > D.zH + 8 && Math.abs(x - P.waterX(z)) < P.waterHalf(z);
   const laneHalf = z => lerp(L.lane + 9, L.lane, smoothstep(D.zF - 120, D.zF + 40, z));
   const forest = (x, z, ny) => {
     const au = Math.abs(x - P.cx(z)), right = x >= P.cx(z), W = P.width(z, right), wr = P.river(z);
@@ -851,7 +865,7 @@ export async function buildWorld(L, { progress = () => {}, yieldToUI = false } =
     level: L, derived: D, sun, lz, start: { x: 0, y: D.summitY + GLIDER.eyeStand, z: 0.5, heading: 0 },
     grid: { nx, nz, xs, zs, h, normals, light, core: { x0: ax.coreStart, x1: ax.coreStart + ax.coreCount - 1, z0: az.coreStart, z1: az.coreStart + az.coreCount - 1, d } },
     heightAt, normalAt, sunVisible, riverAt,
-    river: { cx: P.cx, half: P.river, floor: P.floor },
+    river: { cx: P.cx, half: P.river, floor: P.floor, waterX: P.waterX, waterHalf: P.waterHalf, bend: P.bend, drift: P.drift },
     line: { x: P.lineX, y: P.lineY, half: laneHalf },
     trees, treeCount: count, treeHash, gates: made.filter(t => t.gate).map(t => t.index),
     ...cover,

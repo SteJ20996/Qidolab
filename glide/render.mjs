@@ -260,17 +260,17 @@ function plantCanvas(size) {
     for (let i = 0; i < 900; i++) {
       const a = rnd() * Math.PI, rr = Math.sqrt(rnd()), x = cx + Math.cos(a) * rr * cell * 0.46, y = base - Math.sin(a) * rr * cell * 0.82;
       const light = clamp((base - y) / (cell * 0.8), 0, 1);
-      g.fillStyle = rgb(0.10 + 0.14 * light, 0.20 + 0.20 * light, 0.07 + 0.06 * light, 0.15);
+      g.fillStyle = rgb(0.08 + 0.11 * light, 0.174 + 0.174 * light, 0.052 + 0.044 * light, 0.15);
       g.beginPath(); g.ellipse(x, y, 5 * k, 3 * k, rnd() * Math.PI, 0, TAU); g.fill();
     }
   });
-  // grass: blades from a tight base, green with dry tips
+  // grass: blades from a tight base, green with dry tips, a shade deeper than the meadow under them
   const tuft = (count, dry) => {
     const cx = cell / 2, base = cell - 6;
     for (let i = 0; i < count; i++) {
       const sx = cx + (rnd() - 0.5) * 50 * k, ex = cx + (rnd() - 0.5) * cell * 0.9, ey = base - cell * (0.45 + 0.5 * rnd());
       const d = dry * rnd();
-      blade(sx, base, ex, ey, (rnd() - 0.5) * 40 * k, (2 + 1.5 * rnd()) * k, rgb(0.30 + 0.22 * d, 0.40 + 0.08 * d, 0.13 + 0.08 * d, 0.12));
+      blade(sx, base, ex, ey, (rnd() - 0.5) * 40 * k, (2 + 1.5 * rnd()) * k, rgb(0.24 + 0.18 * d, 0.35 + 0.07 * d, 0.096 + 0.06 * d, 0.12));
     }
   };
   inCell(2, () => tuft(70, 0.6));
@@ -539,12 +539,17 @@ export function createRenderer(canvas) {
       for (const layer of lv.cover) { gl.deleteVertexArray(layer.vao); gl.deleteBuffer(layer.instances); }
     }
     const { nx, nz, xs, zs, h, normals, light } = world.grid, n = nx * nz, zH = world.derived.zH;
-    const pos = new Float32Array(n * 5);
+    // per vertex: position; the water (x from its middle, half-width), the creek's drift and bend; the channel
+    // (x from its middle, half-width)
+    const pos = new Float32Array(n * 9), R = world.river;
     for (let j = 0, k = 0; j < nz; j++) {
-      const z = zs[j], cx = world.river.cx(z), half = world.river.half(z) * smoothstep(zH + 8, zH + 46, z);
+      const z = zs[j], cx = R.cx(z), half = R.half(z) * smoothstep(zH + 8, zH + 46, z), wx = R.waterX(z), wHalf = R.waterHalf(z);
+      const drift = R.drift(z), bend = R.bend(z);
       for (let i = 0; i < nx; i++, k++) {
-        const o = k * 5;
-        pos[o] = xs[i]; pos[o + 1] = h[k]; pos[o + 2] = z; pos[o + 3] = half > 0 ? xs[i] - cx : 1e4; pos[o + 4] = half;
+        const o = k * 9;
+        pos[o] = xs[i]; pos[o + 1] = h[k]; pos[o + 2] = z;
+        pos[o + 3] = half > 0 ? xs[i] - wx : 1e4; pos[o + 4] = wHalf; pos[o + 5] = drift; pos[o + 6] = bend;
+        pos[o + 7] = half > 0 ? xs[i] - cx : 1e4; pos[o + 8] = half;
       }
     }
     const index = new Uint32Array((nx - 1) * (nz - 1) * 6);
@@ -559,8 +564,9 @@ export function createRenderer(canvas) {
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     const buffers = [buffer(gl, gl.ARRAY_BUFFER, pos)];
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
-    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 20, 12);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 36, 12);
+    gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 36, 28);
     buffers.push(buffer(gl, gl.ARRAY_BUFFER, normals));
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 0, 0);
     buffers.push(buffer(gl, gl.ARRAY_BUFFER, light));

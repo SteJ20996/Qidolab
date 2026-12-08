@@ -53,14 +53,16 @@ export const TERRAIN_VS = HEAD + `
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec4 aNormal;
 layout(location=2) in vec4 aLight;     // sun, sky, forest, meadow
-layout(location=3) in vec2 aRiver;     // distance from the creek's centre line, half-width
+layout(location=3) in vec4 aRiver;     // distance from the water's centre line along x, the water's half-width, the line's drift (dx/dz), bend
+layout(location=4) in vec2 aBed;       // distance from the channel's centre line along x, the channel's half-width
 uniform mat4 uViewProj;
 out vec3 vPos;
 out vec3 vNormal;
 out vec4 vLight;
-out vec2 vRiver;
+out vec4 vRiver;
+out vec2 vBed;
 void main() {
-  vPos = aPos; vNormal = aNormal.xyz; vLight = aLight; vRiver = aRiver;
+  vPos = aPos; vNormal = aNormal.xyz; vLight = aLight; vRiver = aRiver; vBed = aBed;
   gl_Position = uViewProj * vec4(aPos, 1.0);
 }
 `;
@@ -69,7 +71,8 @@ export const TERRAIN_FS = HEAD + COMMON + `
 in vec3 vPos;
 in vec3 vNormal;
 in vec4 vLight;
-in vec2 vRiver;
+in vec4 vRiver;
+in vec2 vBed;
 uniform sampler2D uNoise;       // tiling: broad noise, second noise, ridges, grain
 uniform sampler2D uLightmap;    // tree shadow, shade under the crowns
 uniform vec4 uLightmapRect;     // x0, z0, 1 / width, 1 / depth
@@ -80,6 +83,19 @@ uniform float uTime;
 uniform vec2 uLines;            // snow line, tree line
 uniform float uUnder;           // how far the undergrowth is drawn
 out vec4 outColor;
+
+// Ground and creek colours, linear.
+const vec3 GRASS_DARK = vec3(0.055, 0.095, 0.028), GRASS_LIGHT = vec3(0.125, 0.150, 0.050), GRASS_DRY = vec3(0.18, 0.16, 0.08);
+const vec3 WET_MEADOW = vec3(0.030, 0.070, 0.024), MOWN = vec3(0.11, 0.15, 0.045);
+const vec3 FLOWER_A = vec3(0.72, 0.70, 0.60), FLOWER_B = vec3(0.62, 0.44, 0.04), FLOWER_C = vec3(0.20, 0.15, 0.50);   // yarrow, buttercup, lupine
+const float FLOWER_DENSITY = 0.22;
+const vec3 DRY_A = vec3(0.17, 0.135, 0.09), DRY_B = vec3(0.28, 0.25, 0.2);
+const vec3 SAND = vec3(0.21, 0.19, 0.15), STONE_A = vec3(0.22, 0.22, 0.21), STONE_B = vec3(0.40, 0.37, 0.32), STONE_C = vec3(0.55, 0.53, 0.50);
+const vec3 STONE_MEAN = vec3(0.30, 0.28, 0.25), CUT_EARTH = vec3(0.15, 0.10, 0.065), WET_TINT = vec3(0.52, 0.52, 0.5);
+const vec3 WATER_ABSORB = vec3(1.1, 0.5, 0.85);    // per metre: red goes first, so the shallows show the bed and the pools turn green
+const vec3 WATER_SCATTER = vec3(0.025, 0.06, 0.04);
+const vec3 BANK_REFL = vec3(0.10, 0.14, 0.07);     // what low reflections show: the grass and trees on the far bank
+const float WATER_DEPTH = 1.05, BAR_WIDTH = 1.3;
 
 vec3 bump(vec3 N, vec3 p, float h, float strength) {
   vec3 dpdx = dFdx(p), dpdy = dFdy(p);
@@ -99,7 +115,7 @@ vec2 hash22(vec2 p) {
   return fract((q.xx + q.yz) * q.zy);
 }
 
-// Cobbles: how far into its stone a point lies (0 on a joint) and that stone's own tone.
+// Scree: angular stones packed edge to edge. How far into its stone a point lies (0 on a joint) and that stone's own tone.
 vec2 cobble(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   float d1 = 8.0, d2 = 8.0, tone = 0.0;
@@ -111,6 +127,45 @@ vec2 cobble(vec2 p) {
     }
   }
   return vec2(sqrt(d2) - sqrt(d1), tone);
+}
+
+// River stones: rounded, of mixed size, lying in sand rather than packed. x: how high the stone under p
+// stands (0 on the sand, 1 at its crown), y: its tone.
+vec2 pebbles(vec2 p, float fill) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 best = vec2(0.0, 0.5);
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 g = vec2(float(x), float(y)), h = hash22(i + g);
+      vec2 r = g + h - f;
+      float a = h.x * 6.283, c = cos(a), s = sin(a);
+      r = vec2(c * r.x + s * r.y, -s * r.x + c * r.y);
+      r.x *= 1.0 + 0.7 * h.y;
+      float rad = 0.34 + 0.3 * fract(h.x * 7.13 + h.y * 3.71);
+      float dome = sqrt(max(0.0, 1.0 - dot(r, r) / (rad * rad))) * step(fract(h.y * 13.7 + h.x * 5.3), fill);
+      if (dome > best.x) best = vec2(dome, fract(h.x * 31.7 + h.y * 17.3));
+    }
+  }
+  return best;
+}
+
+vec3 stoneTone(float t) {
+  vec3 c = mix(STONE_A, STONE_B, smoothstep(0.1, 0.9, t));
+  return mix(c, STONE_C, step(0.87, t));
+}
+
+// The noise's first channel, eased between texels: plain bilinear filtering bends at every texel edge, and
+// up close the water's slopes would step there, drawing the texel grid as lines of glare.
+float waveTex(vec2 uv, vec2 gx, vec2 gy) {
+  vec2 x = uv * 256.0 + 0.5, i = floor(x), f = fract(x);
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  return textureGrad(uNoise, (i + f - 0.5) / 256.0, gx, gy).r;
+}
+// Its slope, per unit of uv.
+vec2 waveGrad(vec2 uv) {
+  vec2 gx = dFdx(uv), gy = dFdy(uv);
+  float e = 1.0 / 256.0, c = waveTex(uv, gx, gy);
+  return vec2(waveTex(uv + vec2(e, 0.0), gx, gy) - c, waveTex(uv + vec2(0.0, e), gx, gy) - c) / e;
 }
 
 // The pattern is turned away from the canyon's axis: seen end-on along its own grid, noise lines up in stripes.
@@ -148,6 +203,24 @@ void main() {
   vec4 nFine = face.y * texture(uNoise, top / 6.7) + cliff(vPos, vec2(1.0 / 6.7), vec2(0.0), face.xz, 0.0);
   float slope = 1.0 - N0.y;
   float forest = vLight.b, meadow = vLight.a;
+  float level = 1.0 - smoothstep(0.05, 0.16, slope);
+  // gravel and the growth along the water climb the channel's banks; only the water itself needs level ground
+  float banks = 1.0 - smoothstep(0.3, 0.5, slope);
+
+  // --- the creek's own frame: metres across and along the current. The water wanders inside a wider
+  // channel of gravel, so bars show first on one side, then the other.
+  float drift = vRiver.z, bend = vRiver.w, halfW = vRiver.y, halfC = vBed.y;
+  float stretch = inversesqrt(1.0 + drift * drift);
+  float across = vRiver.x * stretch, acrossC = vBed.x * stretch;
+  vec2 down = vec2(drift, 1.0) * stretch, side = vec2(down.y, -down.x);
+  // Patterns on the water are laid out from the channel's centre line and along z, never by turning the world's
+  // coordinates: the turn changes along the creek, and times a coordinate of hundreds of metres it would smear them.
+  vec2 fp = vec2(acrossC, p.y);
+  float sideOf = clamp(acrossC / max(0.5 * halfC, 0.5), -1.0, 1.0);
+  float inner = sat(bend * sideOf), outer = sat(-bend * sideOf);                     // inside and outside of a bend, easing through the middle
+  float shore = abs(across) - halfW + (nMid.r - 0.5) * 0.9 + (nFine.g - 0.5) * 0.25;   // metres beyond the water line
+  float beyond = abs(acrossC) - halfC + (nMid.g - 0.5) * 2.0;                          // metres beyond the channel
+  bool creek = halfW > 0.01 && beyond < 16.0;
 
   // --- what the ground is made of
   // the bank where the landing meadow was levelled is turf, not scree
@@ -170,7 +243,7 @@ void main() {
   granite = mix(granite, vec3(0.045, 0.065, 0.03) * (0.7 + 0.6 * nMid.r), scrub * 0.85);
 
   vec3 talus = vec3(0.26, 0.25, 0.235) * (0.45 + 1.0 * nFine.b) * (0.75 + 0.5 * nMid.g);
-  // close up, scree and the creek's bars break into separate stones
+  // close up, scree breaks into separate stones
   float stoneFade = 1.0 - smoothstep(0.03, 0.12, footprint);
   vec2 stone = vec2(1.0, 0.5);
   if (stoneFade > 0.0) stone = cobble(TURN * p / 0.85);
@@ -179,12 +252,38 @@ void main() {
 
   vec3 duff = mix(vec3(0.10, 0.06, 0.036), vec3(0.17, 0.105, 0.06), nFine.r);
   duff = mix(duff, vec3(0.045, 0.085, 0.028), smoothstep(0.5, 0.7, nMid.r) * 0.75);
-  vec3 grass = mix(vec3(0.075, 0.125, 0.034), vec3(0.215, 0.205, 0.075), smoothstep(0.3, 0.78, nMid.g * 0.55 + nMacro.r * 0.45));
-  grass *= 0.7 + 0.6 * nFine.g;
-  vec3 dry = mix(vec3(0.17, 0.135, 0.09), vec3(0.28, 0.25, 0.2), smoothstep(0.35, 0.7, nMid.r));
-  dry = mix(dry, vec3(0.05, 0.075, 0.032), smoothstep(0.52, 0.68, nMid.g) * 0.8);
+
+  // Meadow grass: three scales of patchiness, kept gentle so the field reads as grass and not camouflage.
+  // Worked out only where there is meadow to show it.
+  float sward = max(meadow, bank);
+  vec3 grass = GRASS_DARK;
+  if (sward > 0.0) {
+    float gN = nMid.g * 0.42 + nMacro.r * 0.33 + texture(uNoise, top / 16.0 + 0.21).r * 0.25;
+    grass = mix(GRASS_DARK, GRASS_LIGHT, smoothstep(0.2, 0.85, gN));
+    grass = mix(grass, GRASS_DRY, smoothstep(0.5, 0.8, nMacro.g * 0.55 + nMid.b * 0.45) * 0.22);
+    // the blades, combed one way by the wind: fine streaks rather than mottling
+    float comb = texture(uNoise, vec2(top.x / 0.7, top.y / 3.4) + 0.13).a;
+    grass *= (0.86 + 0.28 * nFine.g) * mix(1.0, 0.8 + 0.4 * comb, 0.25 + 0.75 * fineFade);
+    float bladeFade = 1.0 - smoothstep(0.008, 0.03, footprint);
+    if (bladeFade > 0.0) grass *= mix(1.0, 0.72 + 0.56 * texture(uNoise, vec2(top.x / 0.08, top.y / 0.45) + 0.7).a, bladeFade);
+    // wildflowers, in patches, close enough to make out
+    float flowerNear = 1.0 - smoothstep(0.02, 0.08, footprint);
+    if (flowerNear > 0.0) {
+      vec2 fc = top / 0.42, fi = floor(fc), fh = hash22(fi + 17.0);
+      float flowerPatch = smoothstep(0.42, 0.68, texture(uNoise, top / 37.0 + 0.61).b);
+      vec3 bloom = fh.y < 0.5 ? FLOWER_A : (fh.y < 0.8 ? FLOWER_B : FLOWER_C);
+      float petal = smoothstep(0.2, 0.11, length(fract(fc) - 0.2 - 0.6 * hash22(fi + 3.0))) * step(fh.x, FLOWER_DENSITY * flowerPatch);
+      grass = mix(grass, bloom * (0.85 + 0.3 * fh.x), petal * flowerNear);
+    }
+  }
+
+  vec3 dry = mix(DRY_A, DRY_B, smoothstep(0.35, 0.7, nMid.r));
+  dry = mix(dry, DRY_A * vec3(0.5, 0.75, 0.45), smoothstep(0.52, 0.68, nMid.g) * 0.8);
   vec3 soil = mix(dry, duff, smoothstep(0.04, 0.38, forest));
-  soil = mix(soil, grass, max(meadow, bank));
+  soil = mix(soil, grass, sward);
+  // ranker, greener growth along the water
+  float riparian = creek ? smoothstep(7.0, 0.5, shore) * banks * (0.75 + 0.5 * nFine.r) : 0.0;
+  soil = mix(soil, WET_MEADOW * (0.75 + 0.5 * nFine.b), sat(riparian) * 0.85);
   // needles, twigs and bare patches at arm's length
   float microFade = 1.0 - smoothstep(0.015, 0.09, footprint);
   if (microFade > 0.0) soil *= mix(1.0, 0.74 + 0.52 * texture(uNoise, top / 1.37 + 0.31).a, microFade);
@@ -202,22 +301,68 @@ void main() {
   float snow = smoothstep(uLines.x, uLines.x + 320.0, vPos.y + (nMacro.g - 0.5) * 420.0) * (1.0 - smoothstep(0.38, 0.66, slope + (nMid.r - 0.5) * 0.2));
   albedo = mix(albedo, vec3(0.80, 0.84, 0.90), snow);
 
-  // --- creek: cobble bars, then water
-  float edge = abs(vRiver.x) - vRiver.y + (nMid.r - 0.5) * 2.2;
-  float level = 1.0 - smoothstep(0.05, 0.16, slope);
-  vec3 bar = vec3(0.25, 0.245, 0.23) * (0.55 + 0.8 * nFine.b);
-  bar *= mix(1.0, (0.62 + 0.76 * stone.y) * (0.4 + 0.6 * joint), stoneFade);
-  albedo = mix(albedo, bar, smoothstep(3.2, 0.4, edge) * level * 0.85);
-  float water = smoothstep(0.3, -0.3, edge) * level;
+  // --- the creek: its surface first, since the bed is seen through it
+  vec3 Nw = vec3(0.0, 1.0, 0.0);
+  float water = 0.0, depth = 0.0, riffle = 0.0, rel = 0.0, wet = 0.0, barRelief = 0.0;
+  if (creek) {
+    water = smoothstep(0.08 + footprint, -0.08 - footprint, shore) * level;
+    // riffles every few channel widths, pools between them
+    riffle = smoothstep(0.56, 0.74, textureLod(uNoise, vec2(fp.y / (14.0 * halfW + 60.0), 0.37), 1.0).r + 0.08 * (nFine.r - 0.5));
+    rel = sat(-shore / max(halfW, 1.0));
+    depth = WATER_DEPTH * (1.0 - (1.0 - rel) * (1.0 - rel)) * (1.0 - 0.6 * riffle) * (1.0 + 0.5 * outer);
+    if (water > 0.0) {
+      float flow = mix(0.45, 1.2, riffle), t = uTime;
+      vec2 g = waveGrad(vec2(fp.x / 7.0, (fp.y - t * flow) / 21.0)) * vec2(1.0 / 7.0, 1.0 / 21.0) * 0.06;            // lazy swells drawn out along the current
+      g += waveGrad(vec2(fp.x / 1.6 + 0.37, (fp.y - t * flow * 1.3) / 1.2)) * vec2(1.0 / 1.6, 1.0 / 1.2) * mix(0.006, 0.03, riffle);   // chop
+      if (riffle > 0.0) g += waveGrad(vec2(fp.x / 1.7 + 0.71, fp.y / 0.9 + 0.05 * t)) * vec2(1.0 / 1.7, 1.0 / 0.9) * 0.008 * riffle;   // standing waves across a riffle
+      g *= 1.0 - 0.75 * smoothstep(0.1, 1.0, footprint);
+      g /= 1.0 + 2.5 * length(g);
+      vec2 gw = g.x * side + g.y * down;
+      Nw = normalize(vec3(-gw.x, 1.0, -gw.y));
+    }
+    wet = smoothstep(0.8, -0.1, shore) * banks;
+    // gravel along the water: a narrow strip in one place, a wide bar in the next and on the inside of a bend,
+    // grass down to the water elsewhere; bare earth where the current cuts the outside of a bend
+    // how wide the bar is changes slowly down the creek; its outline wanders the same way in every direction.
+    // A lookup along one line is read at a fixed level: left to the filtering, the level would jump between
+    // pixels and the bar's edge would come out as a saw.
+    float along = textureLod(uNoise, vec2(fp.y / 70.0, 0.63), 3.0).g;
+    float spill = BAR_WIDTH * (0.2 + 2.0 * smoothstep(0.35, 0.65, along)) * (1.0 + 1.6 * inner) * (1.0 - 0.85 * outer);
+    spill = min(spill, 9.0) + (nMid.b - 0.5) * 1.6 + (nFine.r - 0.5) * 0.5;
+    float onBar = max(smoothstep(spill + 0.35, spill - 0.35, shore) * banks, water);
+    float cut = smoothstep(spill + 1.4, spill + 0.2, shore) * (1.0 - onBar) * outer * banks;
+    vec2 q = p + Nw.xz * depth * 0.5 * water;               // the bed is seen through the ripples
+    float bigFade = (1.0 - smoothstep(0.035, 0.1, footprint)) * step(0.001, onBar), smallFade = 1.0 - smoothstep(0.014, 0.04, footprint);
+    vec3 far = mix(SAND, STONE_MEAN, 0.65) * (0.82 + 0.36 * nFine.b);
+    vec3 bar = far;
+    if (bigFade > 0.0) {   // stones are worked out only where there is gravel close enough to show them
+      vec2 big = pebbles(TURN * q / 0.4, 0.78);
+      vec3 sand = SAND * (0.85 + 0.3 * nFine.r);
+      vec3 near2 = sand;
+      if (smallFade > 0.0) {
+        vec2 small = pebbles(TURN * q / 0.14 + 7.3, 0.85);
+        near2 = mix(sand, stoneTone(small.y) * (0.6 + 0.4 * small.x), smoothstep(0.0, 0.3, small.x) * smallFade);
+        barRelief = small.x * 0.3 * smallFade;
+      } else near2 = mix(sand, STONE_MEAN, 0.45 * (1.0 - smallFade));
+      near2 = mix(near2, stoneTone(big.y) * (0.55 + 0.45 * big.x), smoothstep(0.0, 0.2, big.x));
+      barRelief = max(barRelief, big.x) * bigFade;
+      bar = mix(far, near2, bigFade);
+    }
+    albedo = mix(albedo, CUT_EARTH * (0.7 + 0.6 * nFine.r), cut * 0.9);
+    albedo = mix(albedo, bar, onBar);
+    albedo = mix(albedo, albedo * WET_TINT, wet);
+    barRelief *= onBar;
+  }
 
   // --- landing zone: mown grass and a painted ring
   float inside = smoothstep(uLZ.z + 0.5, uLZ.z - 1.5, dl);
-  albedo = mix(albedo, vec3(0.135, 0.185, 0.055) * (0.8 + 0.4 * nFine.g), inside * 0.8);
+  albedo = mix(albedo, MOWN * (0.8 + 0.4 * nFine.g), inside * 0.8);
 
   // --- light
   // Relief finer than a pixel is already faded out; cracks are cut into the rock.
   float relief = nMid.r * 0.6 * midFade * mix(0.5, 1.8, rock) - 0.3 * crack * rock + (nFine.b * mix(0.1, 0.24, rock) + nFine.r * 0.1) * fineFade;
-  relief += 0.12 * sqrt(clamp(stone.x * 4.0, 0.0, 1.0)) * stoneFade * (smoothstep(0.09, 0.2, slope) * (1.0 - rock) * (1.0 - bank) + smoothstep(3.2, 0.4, edge) * level);
+  relief += 0.12 * sqrt(clamp(stone.x * 4.0, 0.0, 1.0)) * stoneFade * smoothstep(0.09, 0.2, slope) * (1.0 - rock) * (1.0 - bank);
+  relief += 0.07 * barRelief;
   vec3 N = bump(N0, vPos, relief, mix(0.9, 1.4, rock) * (1.0 - snow * 0.7));
   vec2 luv = (p - uLightmapRect.xy) * uLightmapRect.zw;
   vec2 lm = vec2(1.0);
@@ -225,9 +370,9 @@ void main() {
   float treeSun = smoothstep(0.28, 0.72, lm.r + (nFine.g - 0.5) * 0.7 * (1.0 - abs(lm.r * 2.0 - 1.0)));
 
   // the glider's own shadow
-  vec2 q = p - uShadow.xy;
+  vec2 qs = p - uShadow.xy;
   float cs = cos(uShadow.z), sn = sin(uShadow.z);
-  vec2 l = vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs);
+  vec2 l = vec2(qs.x * cs - qs.y * sn, qs.x * sn + qs.y * cs);
   float ax = abs(l.x);
   float sd = max(max(l.y - (1.5 - 0.62 * ax), (-1.05 + 0.1 * ax) - l.y), ax - 4.3);
   float own = smoothstep(uShadow.w, -uShadow.w, sd) * uShadowStrength;
@@ -238,20 +383,30 @@ void main() {
   vec3 ambient = uAmbient * (0.55 + 0.45 * N.y) * (0.22 + 0.78 * vLight.g) * (0.5 + 0.5 * lm.g) * (1.0 - 0.35 * own);
   vec3 bounce = uSunColor * vec3(0.060, 0.052, 0.042) * (1.3 - N.y) * (0.4 + 0.6 * vLight.g);
   vec3 c = albedo * (direct + ambient + bounce);
+  // wet stones just above the waterline catch the sun
+  c += uSunColor * pow(max(dot(reflect(-uSun, N), V), 0.0), 40.0) * 0.18 * wet * (1.0 - water) * sunVis;
 
-  // --- water surface
-  vec2 f1 = vec2(p.x * 0.09, p.y * 0.031 - uTime * 0.11), f2 = vec2(p.x * 0.21 + 0.4, p.y * 0.066 - uTime * 0.19);
-  float r1 = texture(uNoise, f1).r, r2 = texture(uNoise, f2).g;
+  // --- water
   if (water > 0.0) {
-    float depth = sat(-edge / max(vRiver.y, 1.0));
-    vec3 Nw = normalize(vec3((r1 - 0.5) * 0.5, 1.0, (r2 - 0.5) * 0.5));
-    float fres = 0.03 + 0.97 * pow(1.0 - max(dot(Nw, V), 0.0), 5.0);
-    vec3 body = mix(vec3(0.085, 0.20, 0.145), vec3(0.015, 0.085, 0.075), depth) * (uSunColor * 0.22 * sunVis + uAmbient * 0.8);
-    vec3 refl = skyGradient(reflect(-V, Nw)) * (0.35 + 0.65 * vLight.g);
-    vec3 wc = mix(body, refl, fres);
-    float foam = smoothstep(0.60, 0.74, r1 * 0.55 + r2 * 0.45 + (1.0 - depth) * 0.10);
-    wc = mix(wc, vec3(0.80, 0.86, 0.86) * (uSunColor * 0.26 * sunVis + uAmbient * 0.55), foam * 0.8);
-    wc += uSunColor * pow(max(dot(reflect(-uSun, Nw), V), 0.0), 220.0) * sunVis * 1.6;
+    float cosV = max(dot(Nw, V), 0.04);
+    float path = depth * (1.0 + 1.0 / cosV);                           // down to the bed and back up
+    vec3 T = exp(-WATER_ABSORB * path);
+    float caustic = smoothstep(0.72, 0.95, texture(uNoise, vec2(fp.x / 1.3, (fp.y - uTime * 0.5) / 1.5) + Nw.xz * 0.3).b) * (1.0 - smoothstep(0.15, 0.8, depth)) * fineFade;
+    vec3 under = c * (1.0 + 0.7 * caustic * sunVis) * T + WATER_SCATTER * (uSunColor * 0.3 * sunVis + uAmbient * 0.8) * (1.0 - T);
+    vec3 R = reflect(-V, Nw);
+    // low reflections show the banks, trees and walls rather than the sky
+    float open = smoothstep(0.05, 0.42, R.y + (nMid.g - 0.5) * 0.1) * (0.35 + 0.65 * vLight.g);
+    vec3 bankC = BANK_REFL * (uAmbient * 0.9 + uSunColor * 0.12);
+    vec3 refl = mix(bankC, skyGradient(R), open);
+    refl = mix(refl, bankC, (1.0 - smoothstep(0.0, 0.35, rel)) * 0.45);
+    float fres = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
+    vec3 wc = mix(under, refl, fres);
+    // white water: streaks drawn out by the current in the riffles, a seam along the shore
+    float fn = texture(uNoise, vec2(fp.x / 2.4 + 0.2, (fp.y - uTime * 1.6) / 6.5)).g * 0.6 + texture(uNoise, vec2(fp.x / 0.9, (fp.y - uTime * 2.1) / 2.6) + 0.5).r * 0.4;
+    float foam = smoothstep(0.6, 0.8, fn + 0.1 * (1.0 - rel)) * riffle * 0.75 * (1.0 - 0.5 * smoothstep(0.05, 0.4, footprint));
+    foam += smoothstep(0.2, 0.0, rel) * smoothstep(0.56, 0.7, fn) * 0.3 * riffle;
+    wc = mix(wc, vec3(0.82, 0.86, 0.86) * (uSunColor * 0.3 * sunVis + uAmbient * 0.7), sat(foam));
+    wc += uSunColor * pow(max(dot(reflect(-uSun, Nw), V), 0.0), 300.0) * sunVis * 2.5 * (1.0 - sat(foam));
     c = mix(c, wc, water);
   }
 
