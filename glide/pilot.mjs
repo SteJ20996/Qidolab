@@ -7,7 +7,7 @@ const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a
 // Final approach: ride a slope between the clean glide and the fully braked one, then hold the brake in.
 const FLARE_HEIGHT = 2.2;
 // How far a braked descent carries from this height and speed: a long float while slowing, then about 3.3 to 1.
-const brakedReach = (height, v) => Math.max(0, v - GLIDER.vBrake) * 5.5 + Math.max(0, height - 0.4) * 3.35;
+export const brakedReach = (height, v) => Math.max(0, v - GLIDER.vBrake) * 5.5 + Math.max(0, height - 0.4) * 3.35;
 
 /**
  * `daring` (0..1) passes the gate trees closer.

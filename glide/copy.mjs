@@ -95,6 +95,35 @@ export const COPY = {
     reload: '重新載入',
     rotate: '橫著拿視野更寬。',
     home: 'Qidolab 首頁',
+    lesson: {
+      name: '飛行教學',
+      about: '跟著提示練轉向、加減速、煞車和降落，大約一分鐘。',
+      first: '第一次玩，先試這個',
+      done: '已完成',
+      ready: '照著畫面下方的提示做，做到了就換下一步。',
+      step: '第 {n} 步，共 {total} 步',
+      good: '做得好',
+      left: { do: '按住 ← 向左轉', doTouch: '按住 ‹ 向左轉', hint: '也可以按 A。放開之後，機翼會自己慢慢回平。', hintTouch: '也可以在畫面上往左拖曳。放開之後，機翼會自己慢慢回平。' },
+      right: { do: '按住 → 向右轉', doTouch: '按住 › 向右轉', hint: '按得越久轉得越急，轉太急會失控，所以轉一下就放開。', hintTouch: '按得越久轉得越急，轉太急會失控，所以轉一下就放開。' },
+      dive: { do: '按住 ↑ 壓低機頭', doTouch: '按住 ↑ 壓低機頭', hint: '速度變快，高度也掉得快。速度條跑到黃色就太快了。', hintTouch: '速度變快，高度也掉得快。速度條跑到黃色就太快了。' },
+      climb: { do: '按住 ↓ 抬起機頭', doTouch: '按住 ↓ 抬起機頭', hint: '速度變慢。別抬太久，太慢會失速。', hintTouch: '速度變慢。別抬太久，太慢會失速。' },
+      brake: { do: '按住空白鍵煞車', doTouch: '按住右下角的「煞車」', hint: '讓速度降到速度條的綠色區，也就是時速 40 公里以下，這才是能落地的速度。', hintTouch: '讓速度降到速度條的綠色區，也就是時速 40 公里以下，這才是能落地的速度。' },
+      release: { do: '放開煞車', doTouch: '放開煞車', hint: '煞車時高度掉得比較快，留到落地前再用。', hintTouch: '煞車時高度掉得比較快，留到落地前再用。' },
+      gauges: { do: '看左上角的儀表', doTouch: '看左上角的儀表', hint: '高度、速度、下沉率，還有離金圈多遠。接近金圈時，速度和下沉率變成綠色就能落地。', hintTouch: '高度、速度、下沉率，還有離金圈多遠。接近金圈時，速度和下沉率變成綠色就能落地。' },
+      marker: { do: '金色標記指著金圈', doTouch: '金色標記指著金圈', hint: '上面的數字是到金圈的距離。金圈不在畫面裡時，標記會停在畫面邊緣，用箭頭指出該往哪邊轉。', hintTouch: '上面的數字是到金圈的距離。金圈不在畫面裡時，標記會停在畫面邊緣，用箭頭指出該往哪邊轉。' },
+      near: { do: '貼著樹冠飛過可以加分', doTouch: '貼著樹冠飛過可以加分', hint: '離樹冠邊緣越近，近掠加分越多；撞到樹、大石或倒木，這趟就結束了。', hintTouch: '離樹冠邊緣越近，近掠加分越多；撞到樹、大石或倒木，這趟就結束了。' },
+      approach: {
+        do: '飛向金圈',
+        aimLeft: '金圈在左邊：按住 ← 轉過去。', aimLeftTouch: '金圈在左邊：按住 ‹ 轉過去。',
+        aimRight: '金圈在右邊：按住 → 轉過去。', aimRightTouch: '金圈在右邊：按住 › 轉過去。',
+        onTrack: '高度夠，對準金圈直直飛，等提示再煞車。', low: '高度不太夠：別煞車、少轉彎，直直飛過去。',
+        brakeNow: '現在按住空白鍵煞車，一直按到著地。', brakeNowTouch: '現在按住「煞車」，一直按到著地。'
+      },
+      flare: { do: '快著地了：繼續按住煞車', hint: '機翼放平，一直按著，直到著地。' },
+      landed: '教學完成',
+      note: '基本操作都練過了，可以挑戰第 1 關。',
+      next: '開始第 1 關'
+    },
     footer: '所有地形、樹木與風聲都在你的裝置上即時生成，進度只存在本機。'
   },
   'zh-CN': {
@@ -189,6 +218,35 @@ export const COPY = {
     reload: '重新加载',
     rotate: '横着拿视野更宽。',
     home: 'Qidolab 首页',
+    lesson: {
+      name: '飞行教学',
+      about: '跟着提示练转向、加减速、刹车和降落，大约一分钟。',
+      first: '第一次玩，先试这个',
+      done: '已完成',
+      ready: '照着画面下方的提示做，做到了就换下一步。',
+      step: '第 {n} 步，共 {total} 步',
+      good: '做得好',
+      left: { do: '按住 ← 向左转', doTouch: '按住 ‹ 向左转', hint: '也可以按 A。松开之后，机翼会自己慢慢回平。', hintTouch: '也可以在画面上往左拖动。松开之后，机翼会自己慢慢回平。' },
+      right: { do: '按住 → 向右转', doTouch: '按住 › 向右转', hint: '按得越久转得越急，转太急会失控，所以转一下就松开。', hintTouch: '按得越久转得越急，转太急会失控，所以转一下就松开。' },
+      dive: { do: '按住 ↑ 压低机头', doTouch: '按住 ↑ 压低机头', hint: '速度变快，高度也掉得快。速度条跑到黄色就太快了。', hintTouch: '速度变快，高度也掉得快。速度条跑到黄色就太快了。' },
+      climb: { do: '按住 ↓ 抬起机头', doTouch: '按住 ↓ 抬起机头', hint: '速度变慢。别抬太久，太慢会失速。', hintTouch: '速度变慢。别抬太久，太慢会失速。' },
+      brake: { do: '按住空格键刹车', doTouch: '按住右下角的“刹车”', hint: '让速度降到速度条的绿色区，也就是时速 40 公里以下，这才是能落地的速度。', hintTouch: '让速度降到速度条的绿色区，也就是时速 40 公里以下，这才是能落地的速度。' },
+      release: { do: '松开刹车', doTouch: '松开刹车', hint: '刹车时高度掉得比较快，留到落地前再用。', hintTouch: '刹车时高度掉得比较快，留到落地前再用。' },
+      gauges: { do: '看左上角的仪表', doTouch: '看左上角的仪表', hint: '高度、速度、下沉率，还有离金圈多远。接近金圈时，速度和下沉率变成绿色就能落地。', hintTouch: '高度、速度、下沉率，还有离金圈多远。接近金圈时，速度和下沉率变成绿色就能落地。' },
+      marker: { do: '金色标记指着金圈', doTouch: '金色标记指着金圈', hint: '上面的数字是到金圈的距离。金圈不在画面里时，标记会停在画面边缘，用箭头指出该往哪边转。', hintTouch: '上面的数字是到金圈的距离。金圈不在画面里时，标记会停在画面边缘，用箭头指出该往哪边转。' },
+      near: { do: '贴着树冠飞过可以加分', doTouch: '贴着树冠飞过可以加分', hint: '离树冠边缘越近，近掠加分越多；撞到树、大石或倒木，这趟就结束了。', hintTouch: '离树冠边缘越近，近掠加分越多；撞到树、大石或倒木，这趟就结束了。' },
+      approach: {
+        do: '飞向金圈',
+        aimLeft: '金圈在左边：按住 ← 转过去。', aimLeftTouch: '金圈在左边：按住 ‹ 转过去。',
+        aimRight: '金圈在右边：按住 → 转过去。', aimRightTouch: '金圈在右边：按住 › 转过去。',
+        onTrack: '高度够，对准金圈直直飞，等提示再刹车。', low: '高度不太够：别刹车、少转弯，直直飞过去。',
+        brakeNow: '现在按住空格键刹车，一直按到着地。', brakeNowTouch: '现在按住“刹车”，一直按到着地。'
+      },
+      flare: { do: '快着地了：继续按住刹车', hint: '机翼放平，一直按着，直到着地。' },
+      landed: '教学完成',
+      note: '基本操作都练过了，可以挑战第 1 关。',
+      next: '开始第 1 关'
+    },
     footer: '所有地形、树木与风声都在你的设备上实时生成，进度只存在本机。'
   },
   en: {
@@ -283,6 +341,35 @@ export const COPY = {
     reload: 'Reload',
     rotate: 'Turn the phone sideways for a wider view.',
     home: 'Qidolab home',
+    lesson: {
+      name: 'Flight lesson',
+      about: 'Turn, speed up, slow down, brake and land, one prompt at a time. About a minute.',
+      first: 'New here? Start with this',
+      done: 'Done',
+      ready: 'Do what the prompt at the bottom says. It moves on once you have.',
+      step: 'Step {n} of {total}',
+      good: 'Well done',
+      left: { do: 'Hold ← to turn left', doTouch: 'Hold ‹ to turn left', hint: 'A works too. Let go and the wing levels out by itself.', hintTouch: 'Or drag left on the view. Let go and the wing levels out by itself.' },
+      right: { do: 'Hold → to turn right', doTouch: 'Hold › to turn right', hint: 'The longer you hold, the tighter the turn. Too tight and you lose control, so let go soon.', hintTouch: 'The longer you hold, the tighter the turn. Too tight and you lose control, so let go soon.' },
+      dive: { do: 'Hold ↑ to lower the nose', doTouch: 'Hold ↑ to lower the nose', hint: 'You speed up and lose height faster. Gold on the speed bar is too fast.', hintTouch: 'You speed up and lose height faster. Gold on the speed bar is too fast.' },
+      climb: { do: 'Hold ↓ to raise the nose', doTouch: 'Hold ↓ to raise the nose', hint: 'You slow down. Not for long: too slow and the wing stalls.', hintTouch: 'You slow down. Not for long: too slow and the wing stalls.' },
+      brake: { do: 'Hold Space to brake', doTouch: 'Hold Brake, bottom right', hint: 'Slow into the green on the speed bar, under 40 km/h. That is landing speed.', hintTouch: 'Slow into the green on the speed bar, under 40 km/h. That is landing speed.' },
+      release: { do: 'Let go of the brake', doTouch: 'Let go of the brake', hint: 'Braking makes you sink faster. Save it for the landing.', hintTouch: 'Braking makes you sink faster. Save it for the landing.' },
+      gauges: { do: 'The instruments, top left', doTouch: 'The instruments, top left', hint: 'Height, speed, sink and distance to the ring. Near the ring, green speed and sink mean you can land.', hintTouch: 'Height, speed, sink and distance to the ring. Near the ring, green speed and sink mean you can land.' },
+      marker: { do: 'The gold marker shows the ring', doTouch: 'The gold marker shows the ring', hint: 'The number is the distance to it. When the ring is out of view, the marker waits at the edge of the screen with an arrow showing which way to turn.', hintTouch: 'The number is the distance to it. When the ring is out of view, the marker waits at the edge of the screen with an arrow showing which way to turn.' },
+      near: { do: 'Skim a crown for bonus points', doTouch: 'Skim a crown for bonus points', hint: 'The closer you pass the edge of a crown, the more it pays. Hit a tree, a boulder or a log and the flight is over.', hintTouch: 'The closer you pass the edge of a crown, the more it pays. Hit a tree, a boulder or a log and the flight is over.' },
+      approach: {
+        do: 'Fly to the gold ring',
+        aimLeft: 'The ring is to your left: hold ← to turn.', aimLeftTouch: 'The ring is to your left: hold ‹ to turn.',
+        aimRight: 'The ring is to your right: hold → to turn.', aimRightTouch: 'The ring is to your right: hold › to turn.',
+        onTrack: 'Height is fine. Fly straight at the ring and brake when told.', low: 'A little low: no brake and no turns, fly straight on.',
+        brakeNow: 'Hold Space now and keep it down until you touch down.', brakeNowTouch: 'Hold Brake now and keep it down until you touch down.'
+      },
+      flare: { do: 'Almost down: keep holding the brake', hint: 'Wings level, and hold it until you touch down.' },
+      landed: 'Lesson complete',
+      note: 'You have the basics. Level 1 is next.',
+      next: 'Start level 1'
+    },
     footer: 'The terrain, the trees and the wind are all generated on your device. Progress stays on this device.'
   },
   'es-MX': {
@@ -377,6 +464,35 @@ export const COPY = {
     reload: 'Recargar',
     rotate: 'Gira el teléfono para ver más ancho.',
     home: 'Inicio de Qidolab',
+    lesson: {
+      name: 'Clase de vuelo',
+      about: 'Gira, acelera, frena y aterriza siguiendo las indicaciones. Dura cerca de un minuto.',
+      first: '¿Primera vez? Empieza aquí',
+      done: 'Completada',
+      ready: 'Haz lo que pide el aviso de abajo. Cuando lo logres, pasa al siguiente.',
+      step: 'Paso {n} de {total}',
+      good: '¡Bien hecho!',
+      left: { do: 'Mantén ← para girar a la izquierda', doTouch: 'Mantén ‹ para girar a la izquierda', hint: 'También sirve la A. Al soltar, el ala se nivela sola.', hintTouch: 'También puedes arrastrar a la izquierda sobre la vista. Al soltar, el ala se nivela sola.' },
+      right: { do: 'Mantén → para girar a la derecha', doTouch: 'Mantén › para girar a la derecha', hint: 'Mientras más lo mantienes, más cerrado giras. Si giras demasiado pierdes el control, así que suelta pronto.', hintTouch: 'Mientras más lo mantienes, más cerrado giras. Si giras demasiado pierdes el control, así que suelta pronto.' },
+      dive: { do: 'Mantén ↑ para bajar la nariz', doTouch: 'Mantén ↑ para bajar la nariz', hint: 'Ganas velocidad y pierdes altura más rápido. El dorado en la barra de velocidad es demasiado rápido.', hintTouch: 'Ganas velocidad y pierdes altura más rápido. El dorado en la barra de velocidad es demasiado rápido.' },
+      climb: { do: 'Mantén ↓ para subir la nariz', doTouch: 'Mantén ↓ para subir la nariz', hint: 'Pierdes velocidad. No por mucho tiempo: si vas muy lento, entras en pérdida.', hintTouch: 'Pierdes velocidad. No por mucho tiempo: si vas muy lento, entras en pérdida.' },
+      brake: { do: 'Mantén Espacio para frenar', doTouch: 'Mantén Freno, abajo a la derecha', hint: 'Baja hasta el verde de la barra de velocidad, menos de 40 km/h. Esa es la velocidad para aterrizar.', hintTouch: 'Baja hasta el verde de la barra de velocidad, menos de 40 km/h. Esa es la velocidad para aterrizar.' },
+      release: { do: 'Suelta el freno', doTouch: 'Suelta el freno', hint: 'Al frenar bajas más rápido. Guárdalo para el aterrizaje.', hintTouch: 'Al frenar bajas más rápido. Guárdalo para el aterrizaje.' },
+      gauges: { do: 'Los instrumentos, arriba a la izquierda', doTouch: 'Los instrumentos, arriba a la izquierda', hint: 'Altura, velocidad, descenso y distancia al anillo. Cerca del anillo, velocidad y descenso en verde quieren decir que puedes aterrizar.', hintTouch: 'Altura, velocidad, descenso y distancia al anillo. Cerca del anillo, velocidad y descenso en verde quieren decir que puedes aterrizar.' },
+      marker: { do: 'El marcador dorado señala el anillo', doTouch: 'El marcador dorado señala el anillo', hint: 'El número es la distancia. Si el anillo no se ve, el marcador se queda en el borde de la pantalla con una flecha que indica hacia dónde girar.', hintTouch: 'El número es la distancia. Si el anillo no se ve, el marcador se queda en el borde de la pantalla con una flecha que indica hacia dónde girar.' },
+      near: { do: 'Roza una copa para ganar puntos', doTouch: 'Roza una copa para ganar puntos', hint: 'Mientras más cerca pases del borde de una copa, más puntos. Si chocas con un árbol, una roca o un tronco, se acaba el vuelo.', hintTouch: 'Mientras más cerca pases del borde de una copa, más puntos. Si chocas con un árbol, una roca o un tronco, se acaba el vuelo.' },
+      approach: {
+        do: 'Vuela hacia el anillo dorado',
+        aimLeft: 'El anillo está a tu izquierda: mantén ← para girar.', aimLeftTouch: 'El anillo está a tu izquierda: mantén ‹ para girar.',
+        aimRight: 'El anillo está a tu derecha: mantén → para girar.', aimRightTouch: 'El anillo está a tu derecha: mantén › para girar.',
+        onTrack: 'La altura está bien. Vuela directo al anillo y frena cuando se te indique.', low: 'Vas algo bajo: sin freno ni giros, sigue derecho.',
+        brakeNow: 'Mantén Espacio ahora y no lo sueltes hasta tocar tierra.', brakeNowTouch: 'Mantén Freno ahora y no lo sueltes hasta tocar tierra.'
+      },
+      flare: { do: 'Ya casi: sigue frenando', hint: 'Alas niveladas, y no sueltes el freno hasta tocar tierra.' },
+      landed: 'Clase completada',
+      note: 'Ya tienes lo básico. Sigue el nivel 1.',
+      next: 'Empezar el nivel 1'
+    },
     footer: 'El terreno, los árboles y el viento se generan en tu dispositivo. El progreso se queda en este dispositivo.'
   }
 };

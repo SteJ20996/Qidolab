@@ -99,7 +99,7 @@ export const LIMITS = {
   touchBank: 26 * DEG,
   hard: 5.0,               // m/s into the ground: a crash rather than a landing
   slope: 30 * DEG,
-  stallWarn: 1.13,
+  stallWarn: 1.10,         // the warning starts 10% above the stall: a straight, fully braked glide (8.5 m/s) stays clear of it
   speedWarn: 25.0,
   speedMax: 28.5,
   sinkWarn: 9.0,
@@ -131,6 +131,12 @@ export const LEVELS = [
     lane: 15, weave: 1.0, gates: 11, gateGap: 5.4, wind: { cross: 3.2, gust: 2.9, from: 0.45, side: -1 },
     sunAz: 140, sunEl: 31, haze: 1.5, star2: 1400, star3: 2800 }
 ];
+
+// The tutorial flight: a wide, calm valley with a few trees and a big ring, long enough to try every
+// control before the approach. It sits outside LEVELS: it unlocks nothing and keeps no score.
+export const TUTORIAL = { id: 0, key: 'lesson', course: 900, drop: 138, glide: 6.6, lzRadius: 40, seed: 4001, meander: 0.14, gorge: 0.0,
+  groveStart: 0.26, clearGrove: 40, clearMeadow: 32, groveWidth: 190, density: 0.14, gorgeTrees: 0.04, clump: 0.9,
+  lane: 42, weave: 0.08, gates: 0, gateGap: 12, open: 0.6, gorgeWidth: 150, wind: null, sunAz: 112, sunEl: 46, haze: 0.85, star2: 1000, star3: 1300 };
 
 // ---------------------------------------------------------------------------------------------
 // Trees: shared by collision, placement and the renderer's meshes.
@@ -259,7 +265,7 @@ function makeProfiles(L, D, N, rnd) {
   }
 
   // Floor half-width, rim height and wall character for each side.
-  const head = 55 + 0.2 * c0, gorgeW = lerp(88, 40, L.gorge);
+  const head = 55 + 0.2 * c0, gorgeW = L.gorgeWidth ?? lerp(88, 40, L.gorge);
   const meadowW = Math.max(L.groveWidth, D.lzOff + L.lzRadius + 78);
   const widthBase = curve([[zH, head], [zH + 0.3 * (zF - zH), gorgeW], [zF - 0.18 * (zF - zH), gorgeW], [zF + 60, L.groveWidth],
     [zM - 40, L.groveWidth], [zM + 90, meadowW], [Lc + 180, meadowW], [Lc + 520, 135]]);
@@ -662,6 +668,8 @@ export async function buildWorld(L, { progress = () => {}, yieldToUI = false } =
     p *= smoothstep(22, 60, Math.hypot(x, z - PEAK_Z));
     // The open line is a strip of grass and fern through the grove.
     if (onFloor) p *= smoothstep(0.55, 1.15, Math.abs(x - P.lineX(z)) / laneHalf(z));
+    // The tutorial keeps the middle of the floor clear, so a wandering student finds no tree in the way.
+    if (onFloor && L.open) p *= smoothstep(L.open * W, L.open * W + 30, au);
     return clamp(p * slope, 0, 1);
   };
   for (let j = 0; j < nz; j++) {

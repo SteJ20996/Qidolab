@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
-import { LEVELS, GLIDER, LIMITS, SCORE, TREE_STRIDE, ROCK_STRIDE, LOG_STRIDE, PLANT_STRIDE, PLANT_KINDS, buildWorld, createFlight, launch, stepFlight, scoreLanding } from '../glide/engine.mjs';
+import { LEVELS, TUTORIAL, GLIDER, LIMITS, SCORE, TREE_STRIDE, ROCK_STRIDE, LOG_STRIDE, PLANT_STRIDE, PLANT_KINDS, clamp, buildWorld, createFlight, launch, stepFlight, scoreLanding } from '../glide/engine.mjs';
 import { createPilot, pilotInput } from '../glide/pilot.mjs';
+import { LESSON_STEPS, APPROACH_AT, createLesson, stepLesson, approachAdvice } from '../glide/lesson.mjs';
 import { COPY, LANGUAGES, translate, pickLanguage } from '../glide/copy.mjs';
 import { languageCodes } from '../language-url.mjs';
 
@@ -14,6 +15,7 @@ const html = readFileSync(new URL('index.html', folder), 'utf8');
 
 const worlds = [];
 for (const level of LEVELS) worlds.push(await buildWorld(level));
+const lessonWorld = await buildWorld(TUTORIAL);
 
 /** Level ground with no wind, and only the trees, boulders and logs it is given: the flight rules on their own. */
 function field({ lz = { x: 0, y: 0, z: 400, r: 20 }, startY = 400, normal = [0, 1, 0], river = false, trees = [], rocks = [], logs = [] } = {}) {
@@ -211,6 +213,10 @@ test('the brake slows the glider to a speed and sink rate it can land with', () 
   assert.ok(s.v < LIMITS.touchSpeed, `speed ${s.v}`);
   assert.ok(-s.vy < LIMITS.touchSink, `sink ${-s.vy}`);
   assert.ok(s.v > GLIDER.stall, 'above the stall');
+  assert.equal(s.warn.stall, false, 'holding the brake on a straight glide, the way to land, raises no stall warning');
+  let warned = false, warnedBefore = false;
+  fly(field(), f => { if (f.upset) { if (!warnedBefore) warnedBefore = warned; return {}; } warned = warned || f.warn.stall; return { brake: 1, pitch: 1 }; }, { seconds: 12 });
+  assert.equal(warnedBefore, true, 'brake and nose up together warn before the stall');
   const clean = fly(field(), {}, { seconds: 15 }).s;
   assert.ok(clean.v > LIMITS.touchSpeed, 'without the brake the glider is too fast to land');
 });
@@ -340,6 +346,109 @@ test('levels four and five add a crosswind with gusts in the later part only', (
   assert.ok((s.x - x0) * side > 4, `drifted ${(s.x - x0).toFixed(1)} m`);
 });
 
+/** A student who reads each prompt for `react` seconds and then does what it says; on the approach it steers at the ring and brakes when told. */
+function student(world, { touch = false, react = 1, passive = false } = {}) {
+  const s = createFlight(world), lesson = createLesson(), input = { steer: 0, pitch: 0, brake: 0 }, said = [];
+  launch(s);
+  let last = '', since = 0;
+  const toRing = () => { const e = Math.atan2(world.lz.x - s.x, world.lz.z - s.z) - s.psi; return Math.atan2(Math.sin(e), Math.cos(e)); };
+  while (s.phase === 'fly' && s.t < 200) {
+    stepFlight(world, s, input, STEP);
+    const say = stepLesson(lesson, world, s, input, STEP, touch);
+    const tag = `${say.stage} ${say.key} ${say.good ? 'good' : say.advice ?? ''}`;
+    if (tag !== last) { last = tag; since = 0; said.push({ t: s.t, dLZ: s.dLZ, agl: s.agl, ...say }); }
+    since += STEP;
+    Object.assign(input, { steer: clamp(toRing() * 0.8, -0.8, 0.8), pitch: 0, brake: 0 });
+    if (say.stage === 'practice') {
+      if (passive || say.good || since < react) continue;
+      if (say.key === 'left') input.steer = -1;
+      else if (say.key === 'right') input.steer = 1;
+      else if (say.key === 'dive') input.pitch = -1;
+      else if (say.key === 'climb') input.pitch = 1;
+      else if (say.key === 'brake') input.brake = 1;
+    } else if (say.stage === 'approach') input.brake = say.advice === 'brakeNow' ? 1 : 0;
+    else { input.brake = 1; input.steer = 0; }
+  }
+  return { s, lesson, said };
+}
+
+test('the flight lesson is a calm, open valley with a big ring, off to the side of the levels', () => {
+  const world = lessonWorld, { lz } = world;
+  assert.ok(!LEVELS.includes(TUTORIAL), 'the lesson is not one of the five levels and unlocks nothing');
+  assert.equal(Math.round(world.derived.startH), TUTORIAL.drop);
+  assert.ok(Math.abs(createFlight(world).dLZ - TUTORIAL.course) / TUTORIAL.course < 0.015);
+  assert.equal(world.hasWind, false);
+  assert.ok(lz.r > LEVELS[0].lzRadius, 'a bigger ring than level 1');
+  assert.ok(world.treeCount < worlds[0].treeCount, 'fewer trees than level 1');
+  assert.equal(world.gates.length, 0, 'no gate trees to thread');
+  // nothing tall in the middle of the valley: a student who wanders off the line still finds open air
+  for (let t = 0; t < world.treeCount; t++) {
+    const o = t * TREE_STRIDE, x = world.trees[o], z = world.trees[o + 2];
+    if (z < world.derived.zH || z > lz.z) continue;
+    assert.ok(Math.abs(x - world.river.cx(z)) > 60, `tree ${t} stands ${Math.abs(x - world.river.cx(z)).toFixed(0)} m from the middle`);
+  }
+  const s = createFlight(world), pilot = createPilot(world);
+  launch(s);
+  while (s.phase === 'fly' && s.t < 200) stepFlight(world, s, pilotInput(world, s, pilot, STEP), STEP);
+  assert.equal(s.phase, 'landed', `the autopilot: ${s.result?.reason}`);
+});
+
+test('the lesson moves on as the student does each thing, on a keyboard and on a touch screen', () => {
+  const order = touch => LESSON_STEPS.filter(step => !(touch && step.keys)).map(step => step.key);
+  for (const touch of [false, true]) {
+    const { s, lesson, said } = student(lessonWorld, { touch }), at = touch ? 'touch' : 'keys';
+    assert.equal(s.phase, 'landed', `${at}: ${s.result.reason} ${s.result.distance?.toFixed(1)} m out`);
+    assert.ok(s.result.distance < lessonWorld.lz.r * 0.5, `${at}: landed ${s.result.distance.toFixed(1)} m from the middle`);
+    assert.deepEqual([...lesson.done], order(touch), `${at}: every step, in order`);
+    assert.ok(!touch || !lesson.done.has('dive'), 'no nose control is asked of a touch screen');
+    const asked = said.filter(x => x.stage === 'practice' && !x.good).map(x => x.key);
+    assert.deepEqual([...new Set(asked)], order(touch));
+    const total = order(touch).length + 2;
+    assert.ok(said.every(x => x.total === total), `${at}: ${total} steps in all`);
+    for (let i = 1; i < said.length; i++) assert.ok(said[i].n >= said[i - 1].n, `${at}: the step count never goes back`);
+    for (let i = 1; i < said.length; i++) {
+      if (said[i - 1].good) assert.notEqual(said[i].key, said[i - 1].key, `${at}: after "well done" the next thing to do, not the same again`);
+    }
+    assert.ok(said.every(x => Array.isArray(x.cue)), `${at}: every line says what to point at, even if nothing`);
+    // the practice is over well before the ring, then the approach and the call to hold the brake
+    const approach = said.find(x => x.stage === 'approach'), brake = said.find(x => x.advice === 'brakeNow'), flare = said.find(x => x.stage === 'flare');
+    assert.ok(approach && approach.dLZ > APPROACH_AT, `${at}: the approach starts ${approach?.dLZ.toFixed(0)} m out`);
+    assert.ok(brake && brake.dLZ < 160 && brake.dLZ > 60, `${at}: brake called ${brake?.dLZ.toFixed(0)} m out`);
+    assert.ok(flare && flare.t > brake.t, `${at}: the last call comes near the ground`);
+    assert.ok(said.filter(x => x.good).every(x => LESSON_STEPS.find(step => step.key === x.key && !step.read)), 'only things done are praised');
+    assert.equal(s.stats.upsets, 0, `${at}: no loss of control on the way`);
+  }
+});
+
+test('a student who does nothing is moved on to the approach before the ring, and a slow reader still finishes', () => {
+  const passive = student(lessonWorld, { passive: true });
+  assert.equal(passive.s.phase, 'landed', passive.s.result.reason);
+  const approach = passive.said.find(x => x.stage === 'approach');
+  assert.ok(approach.dLZ <= APPROACH_AT + lessonWorld.lz.r + 1 && approach.dLZ > APPROACH_AT, `practice gave way ${approach.dLZ.toFixed(0)} m out`);
+  assert.equal(passive.lesson.done.size, 0);
+  const slow = student(lessonWorld, { react: 3 });
+  assert.equal(slow.s.phase, 'landed', slow.s.result.reason);
+  assert.ok(slow.lesson.done.size >= 6, `a slow reader did ${[...slow.lesson.done]}`);
+});
+
+test('on the approach the lesson says which way to turn, when it is too low and when to start braking', () => {
+  const world = lessonWorld, { lz } = world;
+  const at = ({ back, side = 0, height, heading = 0, v = GLIDER.trim }) => {
+    const s = createFlight(world);
+    s.phase = 'fly'; s.v = v; s.x = lz.x + side; s.z = lz.z - back; s.y = lz.y + GLIDER.feet + height; s.psi = heading;
+    s.dLZ = Math.hypot(s.x - lz.x, s.z - lz.z);
+    return s;
+  };
+  const fresh = () => createLesson();
+  assert.equal(approachAdvice(world, at({ back: 250, side: 150, height: 40 }), fresh()), 'aimLeft', 'the ring off to the left');
+  assert.equal(approachAdvice(world, at({ back: 250, side: -150, height: 40 }), fresh()), 'aimRight', 'the ring off to the right');
+  assert.equal(approachAdvice(world, at({ back: 250, height: 20 }), fresh()), 'low', 'not enough height to glide there');
+  assert.equal(approachAdvice(world, at({ back: 250, height: 45 }), fresh()), 'onTrack');
+  const lesson = fresh();
+  assert.equal(approachAdvice(world, at({ back: 70, height: 20 }), lesson), 'brakeNow', 'a braked descent from here just reaches the ring');
+  assert.equal(approachAdvice(world, at({ back: 70, height: 12 }), lesson), 'brakeNow', 'once called, the brake stays on');
+});
+
 test('the words are complete in the four site languages', () => {
   assert.deepEqual(LANGUAGES.map(([code]) => code).sort(), [...languageCodes].sort());
   const slots = text => (text.match(/\{\w+\}/g) || []).sort().join();
@@ -359,6 +468,9 @@ test('the words are complete in the four site languages', () => {
     for (const reason of ['tree', 'slope', 'rock', 'log', 'hard', 'fast', 'steep', 'off', 'away', 'bank', 'water']) assert.ok(COPY[code].reason[reason], `${code}: ${reason}`);
     for (const cause of ['stall', 'spiral', 'speed', 'sink']) assert.ok(COPY[code].upset[cause] && COPY[code].cause[cause] && COPY[code].warn[cause === 'spiral' ? 'bank' : cause]);
     assert.match(COPY[code].goal, /40/, 'the landing limit is stated');
+    for (const step of LESSON_STEPS) assert.ok(COPY[code].lesson[step.key]?.do && COPY[code].lesson[step.key]?.hint, `${code}: lesson ${step.key}`);
+    for (const advice of ['aimLeft', 'aimRight', 'onTrack', 'low', 'brakeNow']) assert.ok(COPY[code].lesson.approach[advice], `${code}: approach ${advice}`);
+    assert.match(COPY[code].lesson.brake.hint, /40/, 'the brake step names the landing limit');
   }
   const zh = COPY['zh-TW'];
   assert.equal(zh.title, '別讓屁股先著地');
@@ -393,7 +505,7 @@ test('the page has the controls the brief asks for and loads nothing from elsewh
     for (const [code] of LANGUAGES) assert.equal(typeof translate(code, key), 'string', `${code}: ${key}`);
   }
   for (const id of ['view', 'hud', 'vHeight', 'vAgl', 'vSpeed', 'vSink', 'vDistance', 'marker', 'wind', 'popups', 'pauseButton',
-    'touchLeft', 'touchRight', 'touchBrake', 'levelList', 'language', 'soundButton',
+    'touchLeft', 'touchRight', 'touchBrake', 'levelList', 'lessonButton', 'lessonBadge', 'language', 'soundButton',
     'resumeButton', 'restartButton', 'pauseMenuButton', 'againButton', 'nextButton', 'resultMenuButton', 'resultTitle', 'resultDetail', 'resultStats']) {
     assert.ok(d.getElementById(id), `#${id}`);
   }
@@ -406,7 +518,7 @@ test('the page has the controls the brief asks for and loads nothing from elsewh
   for (const el of d.querySelectorAll('[src], link[href]')) assert.doesNotMatch(el.getAttribute('src') || el.getAttribute('href'), /^(?:[a-z]+:)?\/\//i);
   assert.equal(d.querySelectorAll('audio, video, iframe, img[src^="http"]').length, 0);
   const files = readdirSync(folder);
-  assert.deepEqual(files.sort(), ['app.mjs', 'audio.mjs', 'copy.mjs', 'engine.mjs', 'icon.svg', 'index.html', 'pilot.mjs', 'render.mjs', 'shaders.mjs', 'style.css']);
+  assert.deepEqual(files.sort(), ['app.mjs', 'audio.mjs', 'copy.mjs', 'engine.mjs', 'icon.svg', 'index.html', 'lesson.mjs', 'pilot.mjs', 'render.mjs', 'shaders.mjs', 'style.css']);
   for (const file of files) {
     const text = readFileSync(new URL(file, folder), 'utf8');
     assert.doesNotMatch(text, /speechSynthesis|SpeechSynthesisUtterance|new Audio\(|\.(?:mp3|ogg|wav|m4a)\b/, `${file}: no voice and no recordings`);

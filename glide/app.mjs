@@ -1,7 +1,8 @@
 // Don't Land Butt-First: the page around the flight. Menu, controls, instruments, results.
 
-import { LEVELS, GLIDER, LIMITS, DEG, G, clamp, smoothstep, buildWorld, createFlight, launch, stepFlight } from './engine.mjs';
+import { LEVELS, TUTORIAL, GLIDER, LIMITS, DEG, G, clamp, smoothstep, buildWorld, createFlight, launch, stepFlight } from './engine.mjs';
 import { createPilot, pilotInput } from './pilot.mjs';
+import { createLesson, stepLesson } from './lesson.mjs';
 import { createRenderer } from './render.mjs';
 import { createAudio } from './audio.mjs';
 import { LANGUAGES, translate, pickLanguage } from './copy.mjs';
@@ -26,7 +27,7 @@ const view = $('view'), hud = $('hud'), menu = $('menu'), touchBox = $('touch'),
 const stored = key => { try { return localStorage.getItem(key); } catch { return null; } };
 
 function readSave() {
-  const blank = { unlocked: 1, best: {}, sound: true };
+  const blank = { unlocked: 1, best: {}, sound: true, lesson: false };
   try {
     const raw = JSON.parse(stored(STORE) || 'null');
     if (!raw || typeof raw !== 'object') return blank;
@@ -35,12 +36,14 @@ function readSave() {
       const b = raw.best?.[L.id];
       if (b && Number.isFinite(b.score)) best[L.id] = { score: Math.round(b.score), stars: clamp(b.stars | 0, 1, 3) };
     }
-    return { unlocked: clamp(raw.unlocked | 0, 1, LEVELS.length), best, sound: raw.sound !== false };
+    return { unlocked: clamp(raw.unlocked | 0, 1, LEVELS.length), best, sound: raw.sound !== false, lesson: raw.lesson === true };
   } catch { return blank; }
 }
 const save = readSave();
 const writeSave = () => { try { localStorage.setItem(STORE, JSON.stringify(save)); } catch { /* private mode: play on without saving */ } };
-const isOpen = index => ALL_OPEN || index < save.unlocked;
+const LESSON = -1;                                              // the tutorial flight: always open, before level 1
+const courseAt = index => (index === LESSON ? TUTORIAL : LEVELS[index]);
+const isOpen = index => index === LESSON || ALL_OPEN || index < save.unlocked;
 const novice = () => Object.keys(save.best).length === 0;      // has not landed yet
 
 // ---------------------------------------------------------------------------------------------
@@ -96,6 +99,15 @@ function renderLevels() {
     item.append(card);
     list.append(item);
   });
+  paintLesson();
+}
+
+function paintLesson() {
+  const badge = $('lessonBadge'), suggest = !save.lesson && novice();
+  badge.hidden = !save.lesson && !suggest;
+  badge.textContent = save.lesson ? `✓ ${t('lesson.done')}` : suggest ? t('lesson.first') : '';
+  $('lessonButton').classList.toggle('suggest', suggest);
+  $('lessonButton').classList.toggle('done', save.lesson);
 }
 
 function applyLanguage() {
@@ -132,6 +144,8 @@ const game = {
   outcome: null,
   auto: 0,                 // seconds until an automatic launch (after "fly again")
   hintUntil: 0,
+  lesson: null,            // the tutorial's progress, in the tutorial flight only
+  said: '',
   demo: null,              // the fly-through behind the menu
   resultAt: 0, pausedAt: 0
 };
@@ -161,6 +175,7 @@ function fit() {
   if (view.width !== pw || view.height !== ph) { view.width = pw; view.height = ph; }
   screen.w = w; screen.h = h;
   $('rotateHint').hidden = !(touchMode && h > w);
+  document.body.classList.toggle('touching', touchMode);
   dirty = true;
 }
 
@@ -188,7 +203,7 @@ function worldFor(index, progress) {
   if (!entry) {
     const listeners = new Set();
     entry = { listeners, done: false, promise: null };
-    entry.promise = building.catch(() => {}).then(() => buildWorld(LEVELS[index], {
+    entry.promise = building.catch(() => {}).then(() => buildWorld(courseAt(index), {
       yieldToUI: true, progress: fraction => { for (const listener of listeners) listener(fraction); }
     }));
     entry.promise.then(() => { entry.done = true; listeners.clear(); }, () => worlds.delete(index));
@@ -236,6 +251,7 @@ function setPrompt(main, hint = '', goal = '') {
   const prompt = $('prompt');
   prompt.hidden = !main && !hint;
   prompt.classList.toggle('low', !main);
+  prompt.classList.toggle('lesson', !!game.lesson);
   $('promptMain').textContent = main || '';
   $('promptHint').textContent = hint || '';
   $('promptGoal').textContent = goal || '';
@@ -248,6 +264,38 @@ function setAlert(text, danger = false) {
   if (text) alert.textContent = text;
   alert.classList.toggle('on', !!text);
   alert.classList.toggle('danger', danger);
+}
+
+// Points at the instruments or buttons the lesson is talking about.
+let cued = [];
+function cue(ids = []) {
+  const next = ids.map(id => $(id)).filter(Boolean);
+  for (const node of cued) if (!next.includes(node)) node.classList.remove('cue');
+  for (const node of next) node.classList.add('cue');
+  cued = next;
+}
+
+// The touch-screen wording of a line, where it has one.
+function word(key) {
+  if (touchMode) {
+    const own = translate(language, key + 'Touch');
+    if (typeof own === 'string' && own !== key + 'Touch') return own;
+  }
+  return t(key);
+}
+
+function coach(dt, used) {
+  const say = stepLesson(game.lesson, game.world, game.s, used, dt, touchMode);
+  const sign = [say.stage, say.key, say.good, say.advice, say.n, say.total, touchMode].join('|');
+  if (sign === game.said) return;
+  game.said = sign;
+  const goal = t('lesson.step', { n: say.n, total: say.total });
+  if (say.stage === 'practice') {
+    if (say.good) setPrompt(`✓ ${t('lesson.good')}`, '', goal);
+    else setPrompt(word(`lesson.${say.key}.do`), word(`lesson.${say.key}.hint`), goal);
+  } else if (say.stage === 'approach') setPrompt(t('lesson.approach.do'), say.advice ? word(`lesson.approach.${say.advice}`) : '', goal);
+  else setPrompt(t('lesson.flare.do'), t('lesson.flare.hint'), goal);
+  cue(say.cue);
 }
 
 function releaseControls() {
@@ -268,7 +316,8 @@ function startDemo() {
 function toMenu() {
   startToken++;
   setPaused(false);
-  game.s = null; game.over = null; game.pilot = null;
+  game.s = null; game.over = null; game.pilot = null; game.lesson = null;
+  cue([]);
   releaseControls();
   renderLevels();
   show('menu');
@@ -307,6 +356,9 @@ function beginFlight(auto) {
   game.assisted = debug.autopilot;
   game.pilot = debug.autopilot ? createPilot(game.world, { daring: debug.daring }) : null;
   game.auto = auto ? 0.7 : 0;
+  game.lesson = game.level === LESSON ? createLesson() : null;
+  game.said = '';
+  cue([]);
   input.steer = input.pitch = input.brake = 0;
   drag.id = null; drag.dx = 0;
   $('popups').textContent = '';
@@ -314,6 +366,7 @@ function beginFlight(auto) {
   setAlert('');
   show('ready');
   if (auto) setPrompt('');
+  else if (game.lesson) setPrompt(t(touchMode ? 'launchTouch' : 'launch'), t('lesson.ready'), '');
   else setPrompt(t(touchMode ? 'launchTouch' : 'launch'), t(touchMode ? 'hintTouch' : 'hintKeys'), novice() ? t('goal') : '');
   paintHud(true);
   document.activeElement?.blur?.();
@@ -325,6 +378,7 @@ function takeOff() {
   launch(game.s);
   game.auto = 0;
   show('fly');
+  if (game.lesson) { game.hintUntil = 0; coach(0, input); return; }
   game.hintUntil = novice() ? 6 : 0;
   setPrompt('', novice() ? t(touchMode ? 'hintTouch' : 'hintKeys') : '');
 }
@@ -393,21 +447,24 @@ function onEvent(event) {
 }
 
 function stepGame(dt) {
-  const s = game.s, world = game.world;
+  const s = game.s, world = game.world, before = s.t;
   readControls(dt);
   game.acc += dt * debug.warp;
+  let used = input;
   while (game.acc >= STEP && s.phase === 'fly') {
-    stepFlight(world, s, game.pilot ? pilotInput(world, s, game.pilot, STEP) : input, STEP);
+    used = game.pilot ? pilotInput(world, s, game.pilot, STEP) : input;
+    stepFlight(world, s, used, STEP);
     game.acc -= STEP;
   }
   for (const event of s.events) onEvent(event);
   s.events.length = 0;
+  if (game.lesson && s.phase === 'fly') coach(s.t - before, used);
   if (game.hintUntil && s.t > game.hintUntil) { game.hintUntil = 0; setPrompt(''); }
   if (s.phase !== 'fly') endFlight();
 }
 
 function endFlight() {
-  const s = game.s, r = s.result, world = game.world, L = LEVELS[game.level];
+  const s = game.s, r = s.result, L = courseAt(game.level);
   const side = Math.abs(s.phi) > 0.03 ? Math.sign(s.phi) : 1, gain = rollGain();
   const o = {
     t: 0, shown: false, delay: r.success ? 1.8 : 1.4,
@@ -422,7 +479,10 @@ function endFlight() {
   game.over = o;
   game.acc = 0;
   game.outcome = { best: false, unlocked: 0 };
-  if (r.success && !game.assisted) {
+  if (r.success && !game.assisted && game.lesson) {
+    save.lesson = true;
+    writeSave();
+  } else if (r.success && !game.assisted) {
     const before = save.best[L.id];
     if (!before || r.score.total > before.score) {
       save.best[L.id] = { score: r.score.total, stars: r.score.stars };
@@ -434,6 +494,7 @@ function endFlight() {
     }
     writeSave();
   }
+  cue([]);
   setAlert('');
   setPrompt('');
   paintHud(true);
@@ -648,20 +709,22 @@ function failureDetail(s) {
 }
 
 function showResult() {
-  const s = game.s, r = s.result, L = LEVELS[game.level], st = s.stats, name = t('levels')[game.level][0];
+  const s = game.s, r = s.result, lesson = game.level === LESSON, L = courseAt(game.level), st = s.stats;
+  const name = lesson ? t('lesson.name') : t('levels')[game.level][0];
   const panel = $('result').querySelector('.panel');
   panel.classList.toggle('landed', r.success);
   panel.classList.toggle('failed', !r.success);
-  $('resultKicker').textContent = [t('level', { n: L.id }), name, r.success ? null : t('failed')].filter(Boolean).join(' · ');
-  $('resultTitle').textContent = r.success ? t('landed') : t('reason.' + (r.away ? 'away' : r.reason));
+  $('resultKicker').textContent = [lesson ? null : t('level', { n: L.id }), name, r.success ? null : t('failed')].filter(Boolean).join(' · ');
+  $('resultTitle').textContent = r.success ? t(lesson ? 'lesson.landed' : 'landed') : t('reason.' + (r.away ? 'away' : r.reason));
   $('resultDetail').textContent = r.success ? '' : failureDetail(s);
   $('resultDetail').hidden = r.success;
 
   const starBox = $('resultStars'), scoreBox = $('resultScore'), note = $('resultNote');
-  starBox.hidden = scoreBox.hidden = !r.success;
+  starBox.hidden = scoreBox.hidden = !r.success || lesson;
   starBox.textContent = ''; scoreBox.textContent = '';
   const notes = [];
-  if (r.success) {
+  if (r.success && lesson) notes.push(t('lesson.note'));
+  else if (r.success) {
     starBox.append(stars(r.score.stars));
     for (const key of ['landing', 'height', 'speed', 'near']) scoreBox.append(el('dt', '', t('score.' + key)), el('dd', '', String(r.score[key])));
     scoreBox.append(el('dt', 'total', t('score.total')), el('dd', 'total', String(r.score.total)));
@@ -693,7 +756,9 @@ function showResult() {
   }
 
   const again = $('againButton'), next = $('nextButton');
-  const canAdvance = r.success && game.level + 1 < LEVELS.length && isOpen(game.level + 1);
+  const canAdvance = r.success && (lesson || (game.level + 1 < LEVELS.length && isOpen(game.level + 1)));
+  next.dataset.t = lesson ? 'lesson.next' : 'next';
+  next.textContent = t(next.dataset.t);
   next.hidden = !canAdvance;
   next.classList.toggle('primary', canAdvance);
   again.classList.toggle('primary', !canAdvance);
@@ -868,7 +933,8 @@ $('resumeButton').addEventListener('click', () => setPaused(false));
 $('restartButton').addEventListener('click', restart);
 $('pauseMenuButton').addEventListener('click', toMenu);
 $('againButton').addEventListener('click', restart);
-$('nextButton').addEventListener('click', () => startLevel(game.level + 1));
+$('nextButton').addEventListener('click', () => startLevel(game.level === LESSON ? 0 : game.level + 1));
+$('lessonButton').addEventListener('click', () => startLevel(LESSON));
 $('resultMenuButton').addEventListener('click', toMenu);
 $('reloadButton').addEventListener('click', () => location.reload());
 $('language').addEventListener('change', event => {
@@ -902,7 +968,7 @@ fit();
 if (DEBUG) {
   window.__glide = {
     game, save, debug, pace, input, audio, renderer,
-    start: startLevel, launch: takeOff, restart, menu: toMenu, pause: setPaused,
+    start: startLevel, launch: takeOff, restart, menu: toMenu, pause: setPaused, LESSON,
     autopilot(on = true) {
       debug.autopilot = on;
       if (game.s && game.world) { game.pilot = on ? createPilot(game.world, { daring: debug.daring }) : null; if (on) game.assisted = true; }
@@ -917,6 +983,7 @@ if (!renderer) {
   requestAnimationFrame(frame);
   const first = Math.min(save.unlocked, LEVELS.length) - 1;
   worldFor(first).then(world => {
+    if (!save.lesson) worldFor(LESSON).catch(() => {});      // ready for whoever starts with the lesson
     if (game.world || game.mode !== 'menu') return;
     useWorld(first, world);
     startDemo();
