@@ -588,9 +588,11 @@ void main() {
   albedo = mix(albedo, albedo * vec3(0.5, 0.52, 0.42), (1.0 - smoothstep(0.0, 0.07, vBark.z)) * 0.6);
   if (abs(vShade.w) > 0.5 && vBark.w > 1.5) {
     // a granite lintel (a log of kind 2; standing trunks carry their type here instead): grey stone, no bark
-    float lichen = texture(uNoise, vec2(vBark.x * 0.31, vBark.y * 0.11) + 0.4).g;
-    albedo = mix(vec3(0.15, 0.15, 0.155), vec3(0.27, 0.255, 0.23), smoothstep(0.3, 0.7, fibre)) * (0.78 + 0.44 * grain);
-    albedo = mix(albedo, vec3(0.06, 0.065, 0.06), smoothstep(0.6, 0.85, lichen) * 0.6);
+    // the same speckle as the boulders, the same in every direction, so it reads as stone and not as wood grain
+    vec4 n = texture(uNoise, vBark.xy * 0.21 + 0.4), g = texture(uNoise, vBark.xy * 1.3 + 0.7);
+    albedo = mix(vec3(0.15, 0.15, 0.155), vec3(0.25, 0.23, 0.2), smoothstep(0.3, 0.7, n.r)) * (0.72 + 0.56 * g.a);
+    albedo = mix(albedo, vec3(0.075, 0.08, 0.07), smoothstep(0.6, 0.8, n.g) * 0.6);
+    fibre = 0.5; furrow = 0.5;   // and no bark furrows in its faces
   } else if (vShade.w > 0.5) {
     // the broken end of a fallen log: growth rings in pale heartwood, darkened by weather
     float ring = smoothstep(0.35, 0.65, fract(vBark.x * 2.2 + 0.6 * fibre));
