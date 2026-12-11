@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#16242b">
-  <meta name="description" content="A first-person low-level gliding game. Launch from a peak, fly a granite canyon and a grove of giant sequoias, then slow down, flatten out and land in the gold ring. Five levels.">
+  <meta name="description" content="A first-person low-level gliding game. Launch from a peak, fly a granite canyon and a grove of giant sequoias, then climb in thermals up a glacier valley, slow down, flatten out and land in the gold ring. Eight levels in two chapters.">
   <title>Don't Land Butt-First · Qidolab</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="style.css">
@@ -29,7 +29,7 @@
       <span class="gauge-bar" aria-hidden="true"><span id="speedTick"></span></span>
     </div>
     <div class="gauge" id="gaugeSink">
-      <span class="gauge-label" data-t="hud.sink">Sink</span>
+      <span class="gauge-label" id="sinkLabel" data-t="hud.sink">Sink</span>
       <span class="gauge-value"><b id="vSink">0.0</b><i>m/s</i></span>
     </div>
     <div class="gauge" id="gaugeDistance">
@@ -43,6 +43,15 @@
   <div id="wind" class="wind" hidden>
     <svg id="windArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5m0 0-5 6m5-6 5 6"/></svg>
     <span><span id="windLabel">Crosswind</span> <b id="vWind">0</b> km/h</span>
+  </div>
+  <div id="tasks" class="tasks" hidden>
+    <span id="taskCargo" class="task" hidden></span>
+    <span id="taskGates" class="task" hidden></span>
+  </div>
+  <div id="aux" class="marker aux" aria-hidden="true" hidden>
+    <span class="marker-arrow"></span>
+    <span class="marker-ring"></span>
+    <span id="auxText" class="marker-text"></span>
   </div>
   <div id="marker" class="marker" aria-hidden="true">
     <span class="marker-arrow"></span>
@@ -59,7 +68,10 @@
     <button id="touchLeft" type="button" aria-label="Turn left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button>
     <button id="touchRight" type="button" aria-label="Turn right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button>
   </div>
-  <button id="touchBrake" type="button" class="touch-brake"><span data-t="brake">Brake</span></button>
+  <div class="touch-act">
+    <button id="touchDrop" type="button" class="touch-drop" hidden><span data-t="dropButton">Drop</span></button>
+    <button id="touchBrake" type="button" class="touch-brake"><span data-t="brake">Brake</span></button>
+  </div>
 </div>
 
 <main id="menu" class="menu">
@@ -70,6 +82,7 @@
     </a>
     <div class="menu-tools">
       <select id="language" aria-label="Language"></select>
+      <button id="ghostButton" type="button" class="tool-button" aria-pressed="true">Ghost: On</button>
       <button id="soundButton" type="button" class="tool-button" aria-pressed="true">Sound: On</button>
     </div>
   </header>
@@ -92,6 +105,9 @@
         <p data-t="howKeys">← → or A D to steer. Space to brake. ↑ W lowers the nose to speed up, ↓ S raises it to slow down. P pauses.</p>
         <p data-t="howTouch">Hold the left and right buttons to steer, or drag sideways on the view. The brake is bottom right.</p>
         <p data-t="howNear">Skim the edge of a crown for a near-miss bonus. Closer pays more.</p>
+        <p data-t="howLift">In the high valley, rising air is where birds circle and white specks drift upwards. Fly in and keep circling; the climb gauge turns green while you go up. Move on once you are high enough.</p>
+        <p data-t="howDrop">With a pack on board, press Enter or F near the camp’s red cross (tap Drop on a touch screen). The pack carries forward before it lands, so let go early.</p>
+        <p data-t="howGhost">Ghost: each level keeps your best flight and flies it again beside you as a see-through glider.</p>
       </div>
     </details>
     <section class="levels" aria-labelledby="chooseTitle">
@@ -118,6 +134,7 @@
       <button id="resumeButton" type="button" class="primary" data-t="resume">Resume</button>
       <button id="restartButton" type="button" data-t="restart">Fly again</button>
       <button id="pauseMenuButton" type="button" data-t="toMenu">Menu</button>
+      <button id="pauseGhostButton" type="button" class="quiet" aria-pressed="true">Ghost: On</button>
       <button id="pauseSoundButton" type="button" class="quiet" aria-pressed="true">Sound: On</button>
     </div>
   </div>

@@ -110,27 +110,59 @@ export const LIMITS = {
   gate: 150                // distance from the landing zone where remaining height is measured
 };
 
-export const SCORE = { landing: 500, heightPerMetre: 6, heightFloor: 15, heightMax: 500, speedMax: 300, softMax: 200 };
+export const SCORE = {
+  landing: 500, heightPerMetre: 6, heightFloor: 15, heightMax: 500, speedMax: 300, softMax: 200,
+  dropMax: 400, dropMin: 100, dropReach: 15,       // a supply pack: 400 at the middle of the target, 100 at its edge, nothing past it
+  gate: 150, gateMissed: -100                      // each stone gate flown through, or missed
+};
 
+// Rising air: a thermal is a column `radius` metres wide with `strength` m/s at its core, fading towards its top.
+export const THERMAL = { radius: 62, strength: 6.0, sinkRing: 0.9, ringWidth: 0.45 };
+// A supply pack: a canvas bag with a little drag.
+export const PACK = { drag: 0.018, below: 1.6 };
+
+// Chapter 1 is the canyon (levels 1 to 5, one after another). Chapter 2 is the high country: it opens once
+// level `after` is landed, and brings rising air, a supply drop and a line of stone gates.
 export const LEVELS = [
-  { id: 1, key: 'meadow', course: 550, drop: 102, glide: 5.6, lzRadius: 30, seed: 4101, meander: 0.20, gorge: 0.0,
+  { id: 1, chapter: 1, key: 'meadow', course: 550, drop: 102, glide: 5.6, lzRadius: 30, seed: 4101, meander: 0.20, gorge: 0.0,
     groveStart: 0.36, clearGrove: 32, clearMeadow: 30, groveWidth: 150, density: 0.30, gorgeTrees: 0.10, clump: 0.80,
     lane: 30, weave: 0.16, gates: 2, gateGap: 9.5, wind: null, sunAz: 128, sunEl: 40, haze: 1.0, star2: 1000, star3: 1300 },
-  { id: 2, key: 'creek', course: 900, drop: 158, glide: 5.9, lzRadius: 24, seed: 4202, meander: 0.50, gorge: 0.45,
+  { id: 2, chapter: 1, key: 'creek', course: 900, drop: 158, glide: 5.9, lzRadius: 24, seed: 4202, meander: 0.50, gorge: 0.45,
     groveStart: 0.37, clearGrove: 34, clearMeadow: 30, groveWidth: 140, density: 0.55, gorgeTrees: 0.14, clump: 0.50,
     lane: 24, weave: 0.42, gates: 4, gateGap: 8.0, wind: null, sunAz: 216, sunEl: 47, haze: 0.9, star2: 1100, star3: 1600 },
-  { id: 3, key: 'grove', course: 1100, drop: 203, glide: 6.1, lzRadius: 19, seed: 4303, meander: 0.70, gorge: 0.65,
+  { id: 3, chapter: 1, key: 'grove', course: 1100, drop: 203, glide: 6.1, lzRadius: 19, seed: 4303, meander: 0.70, gorge: 0.65,
     groveStart: 0.36, clearGrove: 35, clearMeadow: 30, groveWidth: 150, density: 0.80, gorgeTrees: 0.16, clump: 0.25,
     lane: 20, weave: 0.66, gates: 6, gateGap: 7.0, wind: null, sunAz: 150, sunEl: 55, haze: 1.0, star2: 1200, star3: 1900 },
-  { id: 4, key: 'narrows', course: 1500, drop: 273, glide: 6.3, lzRadius: 15, seed: 4404, meander: 0.88, gorge: 0.88,
+  { id: 4, chapter: 1, key: 'narrows', course: 1500, drop: 273, glide: 6.3, lzRadius: 15, seed: 4404, meander: 0.88, gorge: 0.88,
     groveStart: 0.37, clearGrove: 36, clearMeadow: 30, groveWidth: 145, density: 0.92, gorgeTrees: 0.18, clump: 0.15,
     lane: 17, weave: 0.84, gates: 8, gateGap: 6.2, wind: { cross: 2.6, gust: 2.3, from: 0.50, side: 1 },
     sunAz: 232, sunEl: 38, haze: 1.25, star2: 1300, star3: 2300 },
-  { id: 5, key: 'crest', course: 1900, drop: 341, glide: 6.5, lzRadius: 12, seed: 4505, meander: 1.0, gorge: 1.0,
+  { id: 5, chapter: 1, key: 'crest', course: 1900, drop: 341, glide: 6.5, lzRadius: 12, seed: 4505, meander: 1.0, gorge: 1.0,
     groveStart: 0.36, clearGrove: 36, clearMeadow: 30, groveWidth: 150, density: 1.0, gorgeTrees: 0.2, clump: 0.1,
     lane: 15, weave: 1.0, gates: 11, gateGap: 5.4, wind: { cross: 3.2, gust: 2.9, from: 0.45, side: -1 },
-    sunAz: 140, sunEl: 31, haze: 1.5, star2: 1400, star3: 2800 }
+    sunAz: 140, sunEl: 31, haze: 1.5, star2: 1400, star3: 2800 },
+  // The high country: a glacial valley above the big trees, with a lake past the ring. The launch is too low to
+  // reach the ring in one glide; each thermal on the way (`at` along the course, `off` from the open line) gives
+  // back `gain` metres to whoever circles in it.
+  { id: 6, chapter: 2, after: 3, biome: 'alpine', key: 'tarn', course: 1300, drop: 118, glide: 6.0, lzRadius: 22, seed: 4606, meander: 0.55, gorge: 0.25,
+    groveStart: 0.2, clearGrove: 32, clearMeadow: 30, groveWidth: 165, density: 0.3, gorgeTrees: 0.08, clump: 0.85,
+    lane: 30, weave: 0.3, gates: 0, gateGap: 9, wind: null, sunAz: 150, sunEl: 52, haze: 0.55, rimLift: 150,
+    thermals: [{ at: 0.30, gain: 55, off: 36 }, { at: 0.58, gain: 55, off: -34 }], lake: { gap: 30, rx: 105, rz: 120 },
+    star2: 1000, star3: 1180 },
+  { id: 7, chapter: 2, after: 6, biome: 'alpine', key: 'supply', course: 1600, drop: 130, glide: 6.0, lzRadius: 17, seed: 4707, meander: 0.75, gorge: 0.4,
+    groveStart: 0.18, clearGrove: 32, clearMeadow: 30, groveWidth: 160, density: 0.4, gorgeTrees: 0.1, clump: 0.75,
+    lane: 26, weave: 0.5, gates: 0, gateGap: 8, wind: null, sunAz: 205, sunEl: 46, haze: 0.6, rimLift: 170,
+    thermals: [{ at: 0.22, gain: 50, off: 32 }, { at: 0.45, gain: 58, off: -38 }, { at: 0.68, gain: 50, off: 30 }], drops: [{ at: 0.565, off: 52 }],
+    lake: { gap: 30, rx: 95, rz: 130 }, star2: 1350, star3: 1560 },
+  { id: 8, chapter: 2, after: 7, biome: 'alpine', key: 'arches', course: 1900, drop: 241, glide: 6.0, lzRadius: 14, seed: 4808, meander: 0.9, gorge: 0.55,
+    groveStart: 0.18, clearGrove: 32, clearMeadow: 30, groveWidth: 160, density: 0.48, gorgeTrees: 0.12, clump: 0.65,
+    lane: 24, weave: 0.7, gates: 0, gateGap: 8, wind: { cross: 1.8, gust: 1.6, from: 0.55, side: 1 },
+    sunAz: 120, sunEl: 40, haze: 0.7, rimLift: 190,
+    thermals: [{ at: 0.2, gain: 60, off: 40 }, { at: 0.42, gain: 58, off: -42 }],
+    route: { from: 0.7, to: 0.93, count: 6, clear: 9, width: [19, 14], opening: 19 },
+    lake: { gap: 32, rx: 100, rz: 120 }, star2: 1900, star3: 2100 }
 ];
+export const CHAPTERS = [1, 2];
 
 // The tutorial flight: a wide, calm valley with a few trees and a big ring, long enough to try every
 // control before the approach. It sits outside LEVELS: it unlocks nothing and keeps no score.
@@ -234,17 +266,26 @@ function makeProfiles(L, D, N, rnd) {
   const arc = new Float32Array(n);
   for (let i = 1; i < n; i++) arc[i] = arc[i - 1] + Math.hypot(1, line[i] - line[i - 1]);
   const arcAt = z => S(arc, z) - S(arc, 0);
-  const pathLength = arcAt(Lc), startH = pathLength / GR;
-  const path = z => (pathLength - arcAt(z)) / GR;
+  // Each thermal ahead gives back the height it lets a pilot climb, so the launch is that much lower than one glide
+  // would need: the line to fly drops in a steady glide and jumps up again at every thermal.
+  const lifts = (L.thermals || []).map(th => ({ z: th.at * Lc, gain: th.gain }));
+  const gainAhead = z => { let g = 0; for (const th of lifts) if (th.z > z) g += th.gain; return g; };
+  const pathLength = arcAt(Lc), startH = pathLength / GR - gainAhead(0);
+  const path = z => (pathLength - arcAt(z)) / GR - gainAhead(z);
   const zH = 26 + 0.22 * startH;                      // the canyon floor starts here, in front of the peak
   const c0 = Math.min(0.42 * startH + 4, L.clearGrove + path(zH) - path(zF) - 0.022 * (zF - zH));
   Object.assign(D, { startH, zH, c0, pathLength, summitY: startH - GLIDER.eyeStand });
 
   // Floor: that glide path minus a planned clearance.
+  const route = L.route ? { z0: L.route.from * Lc, z1: L.route.to * Lc } : null;
   const clearance = z => {
-    if (z <= zF) return lerp(c0, L.clearGrove, clamp((z - zH) / (zF - zH), 0, 1));
-    if (z <= zM) return lerp(L.clearGrove, L.clearMeadow, (z - zF) / (zM - zF));
-    return L.clearMeadow * Math.max(0, (Lc - z) / (Lc - zM));
+    let c;
+    if (z <= zF) c = lerp(c0, L.clearGrove, clamp((z - zH) / (zF - zH), 0, 1));
+    else if (z <= zM) c = lerp(L.clearGrove, L.clearMeadow, (z - zF) / (zM - zF));
+    else c = L.clearMeadow * Math.max(0, (Lc - z) / (Lc - zM));
+    // the line of stone gates runs low over the floor
+    if (route) c = Math.min(c, lerp(c, L.route.clear, smoothstep(route.z0 - 190, route.z0 - 20, z)));
+    return c;
   };
   const lzRise = FLOOR_CURVE * D.lzOff * D.lzOff;
   const floorRaw = tab(z => {
@@ -252,6 +293,11 @@ function makeProfiles(L, D, N, rnd) {
     if (z <= Lc) return path(z) - clearance(z) - lzRise;
     return -lzRise - D.meadowSlope * (z - Lc);
   });
+  // Where the line jumps up at a thermal, or comes down to the gates, the floor does not rise to follow it:
+  // the valley keeps running downhill, and the pilot who did not climb meets the ground.
+  if (lifts.length || route) {
+    for (let i = 1; i < n; i++) if (z0 + i > zH + 30) floorRaw[i] = Math.min(floorRaw[i], floorRaw[i - 1] - 0.008);
+  }
   const floor = floorRaw.slice();
   for (let pass = 0; pass < 2; pass++) {               // soften the corners of the profile
     const src = floor.slice(), r = 28;
@@ -269,7 +315,7 @@ function makeProfiles(L, D, N, rnd) {
   const meadowW = Math.max(L.groveWidth, D.lzOff + L.lzRadius + 78);
   const widthBase = curve([[zH, head], [zH + 0.3 * (zF - zH), gorgeW], [zF - 0.18 * (zF - zH), gorgeW], [zF + 60, L.groveWidth],
     [zM - 40, L.groveWidth], [zM + 90, meadowW], [Lc + 180, meadowW], [Lc + 520, 135]]);
-  const rimLift = clamp(0.2 * D.startH, 24, 62);
+  const rimLift = L.rimLift ?? clamp(0.2 * D.startH, 24, 62);
   const rimBase = curve([[-60, D.startH - 46], [0.34 * Lc, D.startH + rimLift], [Lc + 800, D.startH + rimLift * 0.6]]);
   const gorgeZone = z => smoothstep(zH, zH + 0.3 * (zF - zH), z) * (1 - smoothstep(zF - 0.18 * (zF - zH), zF + 60, z));
   const side = lane => ({
@@ -295,13 +341,29 @@ function makeProfiles(L, D, N, rnd) {
 
   const lineY = tab(z => Math.max(0, path(z)));
 
+  // A lake past the ring, dammed where the valley floor falls away beyond it. Its shore is an ellipse with a slow
+  // wobble; the shader draws the same outline.
+  let lake = null;
+  if (L.lake) {
+    const zc = Lc + L.lzRadius + L.lake.gap + L.lake.rz;
+    lake = { x: S(cx, zc), z: zc, rx: L.lake.rx, rz: L.lake.rz, a: rnd() * TAU, b: rnd() * TAU };
+    lake.level = S(floor, zc - L.lake.rz) - 0.6;
+  }
+
   return {
     z0, z1, cx: z => S(cx, z), floor: z => S(floor, z), river: z => S(river, z),
     waterX: z => S(cx, z) + S(waterShift, z), waterHalf: z => S(waterHalf, z), bend: z => S(bend, z), drift: z => S(drift, z),
     width: (z, r) => S(r ? right.w : left.w, z), rim: (z, r) => S(r ? right.rim : left.rim, z), cliff: (z, r) => S(r ? right.cliff : left.cliff, z),
-    lineX: z => S(line, z), lineY: z => S(lineY, z),
+    lineX: z => S(line, z), lineY: z => S(lineY, z), lifts, route, lake,
     lzX, gorgeZone
   };
+}
+
+/** Metres from the lake's shore: negative on the water. The terrain shader works out the same outline. */
+export function lakeDistance(lake, x, z) {
+  const dx = (x - lake.x) / lake.rx, dz = (z - lake.z) / lake.rz, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx);
+  const edge = 1 + 0.08 * Math.sin(3 * a + lake.a) + 0.05 * Math.sin(5 * a + lake.b);
+  return (r - edge) * Math.min(lake.rx, lake.rz);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -353,6 +415,15 @@ function makeTerrain(L, D, P, N) {
     if (rough < 1 && (cell === 0 || cell < 14)) h += 1.3 * (1 - rough) * smoothstep(wr * 1.2, wr * 3.5, au) * N.fbm(x, z, 38, 3, cell);
     const q = u / (wr * 1.3);
     if (q * q < 12 && z > zH - 12) h -= (1.25 + 0.12 * wr) * Math.exp(-q * q) * (1 - rough) * smoothstep(zH - 12, zH + 30, z);
+
+    // The lake: a level sheet of water, a gentle beach, and a low moraine holding it in where the floor falls away.
+    const lake = P.lake;
+    if (lake && Math.abs(z - lake.z) < lake.rz * 1.3 + 90 && Math.abs(x - lake.x) < lake.rx * 1.3 + 90) {
+      const sd = lakeDistance(lake, x, z), lv = lake.level;
+      if (sd <= 0) h = lv;
+      else if (sd < 14) h = lerp(lv + 0.06 * sd, Math.max(h, lv + 0.84), smoothstep(0, 14, sd));
+      else h = Math.max(h, lv + 0.84 - 0.05 * (sd - 14));
+    }
 
     // Close the bowl at the edge of the world.
     const far = Math.max(Math.abs(x), Math.abs(z - Lc * 0.5) - Lc * 0.5);
@@ -411,7 +482,8 @@ export const PLANT_KINDS = ['fern', 'shrub', 'grass', 'flowers'];
 
 // `breathe(share)` is awaited every few rows so a page can stay responsive; the random streams do not depend on it.
 async function placeGroundCover(c, breathe) {
-  const { L, D, P, N, heightAt, normalAt, gridAt, groundSun, riverAt, lz, laneHalf, treeBuckets, hashCell, halfX, zT0, zT1 } = c;
+  const { L, D, P, N, heightAt, normalAt, gridAt, groundSun, riverAt, lakeAt, clearOf, lz, laneHalf, treeBuckets, hashCell, halfX, zT0, zT1 } = c;
+  const alpine = L.biome === 'alpine';
   let rows = 0;
   const row = async (every, share) => { if (++rows % every === 0) await breathe(share); };
   const { Lc } = D, nrm = [0, 1, 0];
@@ -428,7 +500,7 @@ async function placeGroundCover(c, breathe) {
 
   // Nothing solid at the launch, on the way into the ring or in it, or on the open line wherever it runs low.
   const blocked = (x, z, r) => {
-    if (Math.hypot(x, z - PEAK_Z) < 60 + r) return true;
+    if (Math.hypot(x, z - PEAK_Z) < 60 + r || !clearOf(x, z, r)) return true;
     const ex = (x - lz.x) / (lz.r + 42 + r), ez = (z - (Lc - 45)) / ((z < Lc - 45 ? lz.r + 190 : lz.r + 95) + r);
     if (ex * ex + ez * ez < 1.3) return true;
     return z > D.zH && Math.abs(x - P.lineX(z)) < laneHalf(z) + r + 5 && P.lineY(z) - heightAt(P.lineX(z), z) < 28;
@@ -443,13 +515,14 @@ async function placeGroundCover(c, breathe) {
     for (let x = -halfX + 4; x < halfX - 4; x += RG) {
       const px = x + rr() * RG, pz = z + rr() * RG, roll = rr(), size = rr(), shape = rr(), yaw = rr() * TAU;
       const ny = normalAt(px, pz, nrm)[1];
-      if (ny < 0.6) continue;
+      if (ny < 0.6 || lakeAt(px, pz, 2)) continue;
       const cx = P.cx(pz), au = Math.abs(px - cx), W = P.width(pz, px >= cx);
       const ground = heightAt(px, pz), rel = ground - P.floor(pz), creek = pz > D.zH + 8 && au < P.river(pz) + 2.5;
       let p, r0, r1;
       if (creek) { p = 0.1; r0 = 0.35; r1 = 1.3; }
       else if (au > W - 10 && rel < 120) { p = 0.05 + 0.33 * smoothstep(0.62, 0.74, ny) * (1 - smoothstep(0.95, 0.99, ny)) * (1 - smoothstep(70, 120, rel)); r0 = 0.7; r1 = 5.5; }
-      else if (au <= W - 10) { p = 0.028 + 0.05 * P.gorgeZone(pz); r0 = 0.45; r1 = 2.2; }
+      // the high valley is strewn with boulders the ice left behind
+      else if (au <= W - 10) { p = (alpine ? 0.05 : 0.028) + 0.05 * P.gorgeZone(pz); r0 = 0.45; r1 = alpine ? 2.8 : 2.2; }
       else { p = 0.035; r0 = 0.8; r1 = 3.4; }
       if (roll > p) continue;
       const r = lerp(r0, r1, size * size);
@@ -482,7 +555,7 @@ async function placeGroundCover(c, breathe) {
         const u = k / 8, qx = px - dx + 2 * dx * u, qz = pz - dz + 2 * dz * u, g = heightAt(qx, qz), bottom = lerp(y1, y2, u) - rad;
         // neither bridging a hollow nor buried in a rise
         if (bottom - g > 0.5 || g - bottom > 1.3 * rad) ok = false;
-        else if (normalAt(qx, qz, nrm)[1] < 0.88 || riverAt(qx, qz) || blocked(qx, qz, rad + 1) || nearTrunk(qx, qz, rad)) ok = false;
+        else if (normalAt(qx, qz, nrm)[1] < 0.88 || riverAt(qx, qz) || lakeAt(qx, qz, 2) || blocked(qx, qz, rad + 1) || nearTrunk(qx, qz, rad)) ok = false;
         else if (around(rockBuckets, qx, qz, rad + 5, o => (o.x - qx) ** 2 + (o.z - qz) ** 2 < (rad + o.r + 0.3) ** 2)) ok = false;
       }
       // the length kept is along the log's own axis, from one end to the other
@@ -500,7 +573,7 @@ async function placeGroundCover(c, breathe) {
     for (let x = x0; x < x1; x += PG) {
       const px = x + pr() * PG, pz = z + pr() * PG, roll = pr(), pick = pr(), size = pr(), seed = pr();
       const ny = normalAt(px, pz, nrm)[1];
-      if (ny < 0.62) continue;
+      if (ny < 0.62 || lakeAt(px, pz, 1.5)) continue;
       const f = gridAt(px, pz, 2), m = gridAt(px, pz, 3), cx = P.cx(pz), onFloor = Math.abs(px - cx) < P.width(pz, px >= cx) * 1.02;
       let fern = 0, shrub = 0, grass = 0, flowers = 0;
       if (f > 0.1) { fern = 0.82 * smoothstep(0.1, 0.45, f); shrub = 0.08; grass = 0.04; }
@@ -509,6 +582,8 @@ async function placeGroundCover(c, breathe) {
         grass = 0.3 + 0.25 * m; fern = 0.22 * grove; shrub = 0.03 * (1 - grove);
         flowers = 0.2 * m * smoothstep(0.15, 0.45, N.noise(px / 46 + 3.3, pz / 46 - 1.7));
       } else { shrub = 0.1 * smoothstep(0.62, 0.78, ny); grass = 0.12 * smoothstep(0.75, 0.9, ny); }
+      // no bracken above the big trees: heather and grass instead
+      if (alpine) { shrub += 0.5 * fern; grass += 0.3 * fern; fern *= 0.1; }
       const total = fern + shrub + grass + flowers;
       if (roll >= total) continue;
       const k = pick * total;
@@ -663,7 +738,42 @@ export async function buildWorld(L, { progress = () => {}, yieldToUI = false } =
   // --- forest
   const lz = { x: P.lzX, y: 0, z: Lc, r: L.lzRadius };
   const riverAt = (x, z) => z > D.zH + 8 && Math.abs(x - P.waterX(z)) < P.waterHalf(z);
+  const lake = P.lake;
+  const lakeAt = (x, z, margin = 0) => !!lake && lakeDistance(lake, x, z) < margin;
   const laneHalf = z => lerp(L.lane + 9, L.lane, smoothstep(D.zF - 120, D.zF + 40, z));
+  const alpine = L.biome === 'alpine';
+  // Heights of the snow and the last trees on the walls: far above the canyon, low in the high country.
+  const lines = alpine ? { snow: D.startH + 105, tree: D.startH + 35 } : { snow: D.startH + 760, tree: D.startH + 520 };
+
+  // --- rising air, the camp to supply and the stone gates: placed before the forest, which keeps clear of them
+  const thermals = P.lifts.map((lift, k) => {
+    const x = P.lineX(lift.z) + L.thermals[k].off;
+    // the column tops out a little above the line the pilot rejoins past it
+    return { x, z: lift.z, r: THERMAL.radius, w: THERMAL.strength, top: P.lineY(lift.z + 1) + 12, base: heightAt(x, lift.z), gain: lift.gain };
+  });
+  const camps = (L.drops || []).map(spec => {
+    const z = spec.at * Lc, side = Math.sign(spec.off);
+    let x = P.lineX(z) + spec.off;
+    // on open, level ground, well clear of the creek
+    for (let k = 0; k < 30 && Math.abs(x - P.cx(z)) < P.river(z) + 22; k++) x += 4 * side;
+    for (let k = 0; k < 30 && normalAt(x, z)[1] < 0.985; k++) x -= 4 * side;
+    return { x, z, y: heightAt(x, z), r: SCORE.dropReach };
+  });
+  const arches = [];
+  if (L.route) {
+    const { count, width, opening } = L.route, { z0, z1 } = P.route;
+    for (let g = 0; g < count; g++) {
+      const u = count > 1 ? g / (count - 1) : 0.5, z = lerp(z0, z1, u), x = P.lineX(z);
+      const yaw = Math.atan2(P.lineX(z + 4) - P.lineX(z - 4), 8), half = lerp(width[0], width[1], u) / 2;
+      const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      let ground = heightAt(x, z);
+      for (const s of [-1, 1]) ground = Math.max(ground, heightAt(x + s * rx * (half + 3), z + s * rz * (half + 3)));
+      arches.push({ index: g, x, z, yaw, half, bottom: heightAt(x, z), top: Math.max(ground + 14, P.lineY(z) + opening - L.route.clear), ground });
+    }
+  }
+  const keepClear = [...camps.map(c => ({ x: c.x, z: c.z, r: c.r + 14 })), ...arches.map(a => ({ x: a.x, z: a.z, r: a.half + 14 }))];
+  const clearOf = (x, z, extra) => { for (const c of keepClear) if (Math.hypot(x - c.x, z - c.z) < c.r + extra) return false; return true; };
+
   const forest = (x, z, ny) => {
     const au = Math.abs(x - P.cx(z)), right = x >= P.cx(z), W = P.width(z, right), wr = P.river(z);
     const slope = smoothstep(0.80, 0.93, ny);
@@ -684,6 +794,11 @@ export async function buildWorld(L, { progress = () => {}, yieldToUI = false } =
     if (onFloor) p *= smoothstep(0.55, 1.15, Math.abs(x - P.lineX(z)) / laneHalf(z));
     // The tutorial keeps the middle of the floor clear, so a wandering student finds no tree in the way.
     if (onFloor && L.open) p *= smoothstep(L.open * W, L.open * W + 30, au);
+    // High up, the trees give out below the snow; none stand in the lake, at the camp, in the gates, or where a pilot circles in a thermal.
+    if (alpine) p *= 1 - smoothstep(lines.tree - 70, lines.tree, heightAt(x, z) + 40 * N.noise(x / 160 + 7.7, z / 160));
+    if (lake) p *= smoothstep(6, 30, lakeDistance(lake, x, z));
+    for (const c of keepClear) { const d = Math.hypot(x - c.x, z - c.z); if (d < c.r + 20) p *= smoothstep(c.r, c.r + 20, d); }
+    for (const th of thermals) { const d = Math.hypot(x - th.x, z - th.z); if (d < th.r * 1.3) p *= smoothstep(th.r * 0.95, th.r * 1.3, d); }
     return clamp(p * slope, 0, 1);
   };
   for (let j = 0; j < nz; j++) {
@@ -715,7 +830,9 @@ export async function buildWorld(L, { progress = () => {}, yieldToUI = false } =
   };
   const shape = (type, r) => {
     if (type === 0) return { H: 54 + 26 * r(), rT: 2.3 + 1.3 * r(), rC: 7.6 + 3.2 * r(), variant: Math.floor(r() * 3) };
-    if (type === 1) return { H: 27 + 17 * r(), rT: 0.75 + 0.5 * r(), rC: 4.3 + 2.0 * r(), variant: Math.floor(r() * 2) };
+    // up high the pines are shorter and stouter for their height
+    if (type === 1) return alpine ? { H: 16 + 12 * r(), rT: 0.5 + 0.3 * r(), rC: 3.2 + 1.4 * r(), variant: Math.floor(r() * 2) }
+      : { H: 27 + 17 * r(), rT: 0.75 + 0.5 * r(), rC: 4.3 + 2.0 * r(), variant: Math.floor(r() * 2) };
     return { H: 8.5 + 9 * r(), rT: 0.22 + 0.22 * r(), rC: 2.1 + 1.3 * r(), variant: Math.floor(r() * 2) };
   };
   const solidRadius = (t, rel) => {
@@ -740,7 +857,7 @@ export async function buildWorld(L, { progress = () => {}, yieldToUI = false } =
       const ny = normalAt(px, pz)[1], p = forest(px, pz, ny);
       if (p <= 0) continue;
       const au = Math.abs(px - P.cx(pz)), onFloor = au < P.width(pz, px >= P.cx(pz)) * 1.04;
-      const giantShare = onFloor ? 0.36 * smoothstep(D.zF - 150, D.zF + 40, pz) + 0.05 : 0;
+      const giantShare = onFloor && !alpine ? 0.36 * smoothstep(D.zF - 150, D.zF + 40, pz) + 0.05 : 0;
       const type = pick < giantShare ? 0 : pick < giantShare + (onFloor ? 0.3 : 0.42) ? 1 : 2;
       if (roll > p * TREE_RATE[type]) continue;
       const t = { x: px, z: pz, type, ...shape(type, tr) };
@@ -842,7 +959,28 @@ export async function buildWorld(L, { progress = () => {}, yieldToUI = false } =
     const i = px | 0, j = pz | 0, fx = px - i, fz = pz - j, k = (j * nx + i) * 4 + ch, kn = k + nx * 4;
     return ((light[k] + (light[k + 4] - light[k]) * fx) * (1 - fz) + (light[kn] + (light[kn + 4] - light[kn]) * fx) * fz) / 255;
   };
-  const cover = await placeGroundCover({ L, D, P, N, heightAt, normalAt, gridAt, groundSun, riverAt, lz, laneHalf, treeBuckets: buckets, hashCell, halfX, zT0, zT1 }, share => step(0.93 + 0.04 * share));
+  const cover = await placeGroundCover({ L, D, P, N, heightAt, normalAt, gridAt, groundSun, riverAt, lakeAt, clearOf, lz, laneHalf, treeBuckets: buckets, hashCell, halfX, zT0, zT1 }, share => step(0.93 + 0.04 * share));
+  // --- the stone gates: a tower of stacked granite either side, and a granite beam laid across their tops
+  if (arches.length) {
+    const sr = mulberry32(L.seed * 83 + 1), rocks = [], beams = [];
+    const sunAt = (x, z) => gridAt(x, z, 0) * groundSun(x, z);
+    for (const a of arches) {
+      const rx = Math.cos(a.yaw), rz = -Math.sin(a.yaw);
+      for (const side of [-1, 1]) {
+        const R0 = 3.3 + 0.5 * sr(), px = a.x + side * rx * (a.half + R0 * 0.8), pz = a.z + side * rz * (a.half + R0 * 0.8);
+        const ground = heightAt(px, pz), rise = a.top + 0.6 - ground, n = Math.max(2, Math.ceil(rise / 6.5)), step = rise / n;
+        for (let k = 0; k < n; k++) {
+          const r = lerp(R0, R0 * 0.72, k / (n - 1)), y = ground - 0.4 + k * step;
+          rocks.push(px + (sr() - 0.5) * 0.6, y, pz + (sr() - 0.5) * 0.6, sr() * TAU, r, step / 0.8, sunAt(px, pz), gridAt(px, pz, 1));
+        }
+      }
+      const span = 2 * (a.half + 3.3 * 1.6) + 2, rad = 1.25;
+      beams.push(a.x, a.top + rad, a.z, -a.yaw, span, rad, 0, 2, sunAt(a.x, a.z), 1, sr(), 0);
+    }
+    const join = (a, b) => { const out = new Float32Array(a.length + b.length); out.set(a); out.set(b, a.length); return out; };
+    cover.rocks = join(cover.rocks, new Float32Array(rocks)); cover.rockCount += rocks.length / ROCK_STRIDE;
+    cover.logs = join(cover.logs, new Float32Array(beams)); cover.logCount += beams.length / LOG_STRIDE;
+  }
   const R = cover.rocks;
   cover.rockHash = pointHash(cover.rockCount, i => R[i * ROCK_STRIDE], i => R[i * ROCK_STRIDE + 2], 24, -halfX, zT0, 2 * halfX, zT1 - zT0);
   await step(0.97);
@@ -860,9 +998,25 @@ export async function buildWorld(L, { progress = () => {}, yieldToUI = false } =
     return out;
   };
 
+  // --- rising air: strongest in the middle of each column, gone at its top, and a ring of sinking air round it
+  const ringOut = THERMAL.radius * (1 + THERMAL.ringWidth);
+  const liftAt = (x, y, z, t) => {
+    let w = 0;
+    for (const th of thermals) {
+      const dx = x - th.x, dz = z - th.z, d2 = dx * dx + dz * dz;
+      if (d2 > ringOut * ringOut) continue;
+      const d = Math.sqrt(d2), vert = smoothstep(th.top + 6, th.top - 26, y) * smoothstep(th.base - 4, th.base + 9, y);
+      if (d < th.r) { const q = d / th.r; w += th.w * (1 - q * q) * (0.9 + 0.1 * Math.sin(0.7 * t + th.z)) * vert; }
+      else w -= THERMAL.sinkRing * Math.sin(Math.PI * (d - th.r) / (ringOut - th.r)) * vert;
+    }
+    return w;
+  };
+
   await step(1);
   return {
     level: L, derived: D, sun, lz, start: { x: 0, y: D.summitY + GLIDER.eyeStand, z: 0.5, heading: 0 },
+    biome: alpine ? 'alpine' : 'canyon', lines, lake, lakeAt, waterAt: (x, z) => riverAt(x, z) || lakeAt(x, z),
+    thermals, liftAt, camps, arches,
     grid: { nx, nz, xs, zs, h, normals, light, core: { x0: ax.coreStart, x1: ax.coreStart + ax.coreCount - 1, z0: az.coreStart, z1: az.coreStart + az.coreCount - 1, d } },
     heightAt, normalAt, sunVisible, riverAt,
     river: { cx: P.cx, half: P.river, floor: P.floor, waterX: P.waterX, waterHalf: P.waterHalf, bend: P.bend, drift: P.drift },
@@ -888,7 +1042,9 @@ export function createFlight(world) {
     upset: null, immune: 0, tStall: 0, tBank: 0, tFast: 0, tSink: 0,
     warn: { stall: false, speed: false, sink: false, bank: false },
     near: new Map(), done: new Uint8Array(world.treeCount), combo: 0, lastNear: -99,
-    stats: { time: 0, distance: 0, maxSpeed: 0, minAgl: Infinity, near: 0, nearPoints: 0, bestNear: Infinity, upsets: 0, gateHeight: null },
+    lift: 0, thermal: -1, topped: -1, cargo: (world.camps || []).length, packs: [], dropHeld: false, nextArch: 0,
+    stats: { time: 0, distance: 0, maxSpeed: 0, minAgl: Infinity, near: 0, nearPoints: 0, bestNear: Infinity, upsets: 0, gateHeight: null,
+      climbed: 0, thermals: 0, dropPoints: 0, packs: [], arches: 0, archesMissed: 0, routePoints: 0 },
     events: [], result: null
   };
 }
@@ -957,14 +1113,19 @@ export function stepFlight(world, s, input, dt) {
   const gustShift = (windOut[0] - s.wx) * sinP + (windOut[1] - s.wz) * cosP;
   s.wx = windOut[0]; s.wz = windOut[1]; s.gust = windOut[2];
 
+  // Rising air lifts the glider without changing how it flies through the air.
+  const lift = world.liftAt ? world.liftAt(s.x, s.y, s.z, s.t) : 0;
+  s.lift = lift;
   s.v = clamp(v + vdot * dt - 0.8 * gustShift, 4, 42);
-  s.vy += (hdot - s.vy) * Math.min(1, dt * 9);
-  s.gamma = Math.asin(clamp(s.vy / s.v, -0.95, 0.95));
+  s.vy += (hdot + lift - s.vy) * Math.min(1, dt * 9);
+  s.gamma = Math.asin(clamp((s.vy - lift) / s.v, -0.95, 0.95));
   const vh = s.v * Math.cos(s.gamma);
   s.psi += (G * Math.tan(s.phi) / Math.max(s.v, 7) + spin) * dt;
   if (s.psi > Math.PI) s.psi -= TAU; else if (s.psi < -Math.PI) s.psi += TAU;
   s.gvx = sinP * vh + s.wx; s.gvz = cosP * vh + s.wz;
+  const x0 = s.x, z0 = s.z;
   s.x += s.gvx * dt; s.z += s.gvz * dt; s.y += s.vy * dt;
+  airStep(world, s, input, dt, x0, z0);
 
   // Flight envelope
   const sinkRate = -s.vy;
@@ -1083,6 +1244,76 @@ function coverStep(world, s) {
   return null;
 }
 
+// Thermals entered and topped out, the supply pack, and the stone gates.
+function airStep(world, s, input, dt, x0, z0) {
+  const st = s.stats;
+  if (s.vy > 0) st.climbed += s.vy * dt;
+  if (world.thermals && world.thermals.length) {
+    // in a thermal once the air is clearly rising, out again once it is not
+    let inside = -1;
+    world.thermals.forEach((th, k) => { if ((s.x - th.x) ** 2 + (s.z - th.z) ** 2 < th.r * th.r) inside = k; });
+    if (s.thermal < 0 && inside >= 0 && s.lift > 1.2) {
+      s.thermal = inside; st.thermals++;
+      s.events.push({ type: 'lift', index: inside, first: st.thermals === 1 });
+    } else if (s.thermal >= 0 && (inside !== s.thermal || s.lift < 0.2)) {
+      if (s.topped !== s.thermal && s.y > world.thermals[s.thermal].top - 14) s.topped = s.thermal;
+      s.thermal = -1;
+    }
+    if (s.thermal >= 0 && s.topped !== s.thermal && s.y > world.thermals[s.thermal].top - 12) {
+      s.topped = s.thermal;
+      s.events.push({ type: 'top', index: s.thermal });
+    }
+  }
+  // A pack goes on the press of the key, not while it is held.
+  const want = !!input.drop;
+  if (want && !s.dropHeld && s.cargo > 0) {
+    s.cargo--;
+    s.packs.push({ x: s.x, y: s.y - PACK.below, z: s.z, vx: s.gvx, vy: s.vy, vz: s.gvz, t: 0, done: false, spin: s.psi });
+    s.events.push({ type: 'drop', left: s.cargo });
+  }
+  s.dropHeld = want;
+  if (s.packs.length) packStep(world, s, dt);
+  // The next stone gate: flown through between its towers and under its beam, or passed by.
+  const A = world.arches;
+  if (A && s.nextArch < A.length) {
+    const a = A[s.nextArch], fx = Math.sin(a.yaw), fz = Math.cos(a.yaw);
+    const before = (x0 - a.x) * fx + (z0 - a.z) * fz, after = (s.x - a.x) * fx + (s.z - a.z) * fz;
+    if (before < 0 && after >= 0) {
+      const across = (s.x - a.x) * fz - (s.z - a.z) * fx;
+      const through = Math.abs(across) < a.half - 0.7 && s.y - 0.5 < a.top;
+      const points = through ? SCORE.gate : SCORE.gateMissed;
+      if (through) st.arches++; else st.archesMissed++;
+      st.routePoints += points;
+      s.events.push({ type: 'arch', index: s.nextArch, through, points, of: A.length });
+      s.nextArch++;
+    }
+  }
+}
+
+/** Supply packs fall with a little drag, and drift with the wind. Scored on where they come to rest. */
+function packStep(world, s, dt) {
+  for (const p of s.packs) {
+    if (p.done) continue;
+    p.t += dt;
+    const ground = world.heightAt(p.x, p.z);
+    world.wind(p.x, p.z, Math.max(0, p.y - ground), s.t, windOut);
+    const rx = p.vx - windOut[0], rz = p.vz - windOut[1], speed = Math.hypot(rx, p.vy, rz), k = PACK.drag * speed;
+    p.vx -= k * rx * dt; p.vz -= k * rz * dt; p.vy -= (G + k * p.vy) * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    const below = world.heightAt(p.x, p.z);
+    if (p.y > below) continue;
+    p.y = below; p.done = true;
+    let best = null, distance = Infinity;
+    for (const c of world.camps || []) { const d = Math.hypot(p.x - c.x, p.z - c.z); if (d < distance) { distance = d; best = c; } }
+    const wet = world.waterAt ? world.waterAt(p.x, p.z) : false;
+    const points = !wet && best && distance <= SCORE.dropReach
+      ? Math.round((SCORE.dropMin + (SCORE.dropMax - SCORE.dropMin) * (1 - distance / SCORE.dropReach)) / 10) * 10 : 0;
+    s.stats.dropPoints += points;
+    s.stats.packs.push({ distance, points, wet });
+    s.events.push({ type: 'pack', distance, points, wet });
+  }
+}
+
 function touchdown(world, s, wingtip, tx = s.x, tz = s.z) {
   const lz = world.lz, n = world.normalAt(tx, tz, normalOut), slope = Math.acos(clamp(n[1], -1, 1));
   const into = -(s.gvx * n[0] + s.vy * n[1] + s.gvz * n[2]);
@@ -1091,6 +1322,7 @@ function touchdown(world, s, wingtip, tx = s.x, tz = s.z) {
   const info = { speed, sink: Math.max(into, 0), angle, distance, bank: Math.abs(s.phi), slope, upset: s.upset ? s.upset.cause : null };
   let reason = null;
   if (world.riverAt(tx, tz) && !inside) reason = 'water';
+  else if (world.lakeAt && world.lakeAt(tx, tz) && !inside) reason = 'lake';
   // A wingtip into the hillside, or dug in during a hard turn away from the ring, is a crash and not a landing.
   else if (slope > LIMITS.slope || (into > LIMITS.hard && slope > 14 * DEG) || (wingtip && (s.agl > 2.5 || (!inside && Math.abs(s.phi) > LIMITS.touchBank)))) reason = 'slope';
   else if (into > LIMITS.hard) reason = 'hard';
@@ -1103,6 +1335,7 @@ function touchdown(world, s, wingtip, tx = s.x, tz = s.z) {
 
 function finish(world, s, outcome) {
   s.near.clear();
+  for (let k = 0; k < 2400 && s.packs.some(p => !p.done); k++) packStep(world, s, 1 / 120);
   if (outcome.reason) {
     s.phase = 'crashed';
     s.result = { success: false, ...outcome };
@@ -1119,6 +1352,7 @@ export function scoreLanding(level, stats, touch) {
   const height = clamp(Math.round(((stats.gateHeight ?? 0) - SCORE.heightFloor) * SCORE.heightPerMetre), 0, SCORE.heightMax);
   const speed = Math.round(SCORE.speedMax * clamp((LIMITS.touchSpeed - touch.speed) / (LIMITS.touchSpeed - 7.5), 0, 1)
     + SCORE.softMax * clamp((LIMITS.touchSink - touch.sink) / (LIMITS.touchSink - 0.4), 0, 1));
-  const near = stats.nearPoints, total = SCORE.landing + height + speed + near;
-  return { landing: SCORE.landing, height, speed, near, total, stars: total >= level.star3 ? 3 : total >= level.star2 ? 2 : 1 };
+  const near = stats.nearPoints, drop = stats.dropPoints || 0, route = Math.max(0, stats.routePoints || 0);
+  const total = SCORE.landing + height + speed + near + drop + route;
+  return { landing: SCORE.landing, height, speed, near, drop, route, total, stars: total >= level.star3 ? 3 : total >= level.star2 ? 2 : 1 };
 }

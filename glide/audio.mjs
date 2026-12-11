@@ -25,7 +25,7 @@ function noise(ctx, seconds, colour) {
 }
 
 export function createAudio() {
-  let ctx = null, master = null, enabled = true, held = false, n = null, clock = 0;
+  let ctx = null, master = null, enabled = true, held = false, n = null, clock = 0, beepIn = 0;
 
   function build() {
     const pink = noise(ctx, 5, 'pink'), white = noise(ctx, 3, 'white'), brown = noise(ctx, 6, 'brown');
@@ -72,7 +72,19 @@ export function createAudio() {
 
   const to = (param, value, time = 0.12) => param.setTargetAtTime(value, ctx.currentTime, time);
 
-  /** state: { speed, bank, brake, gust, upset, creek (0..1), flying } */
+  // A short sine note, with a soft attack so it does not click.
+  function tone(frequency, seconds, level, at = 0, type = 'sine') {
+    if (!ctx || !n) return;
+    const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = frequency;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(level, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+    o.connect(g); g.connect(n.out);
+    o.start(t); o.stop(t + seconds + 0.03);
+  }
+
+  /** state: { speed, bank, brake, gust, upset, creek (0..1), flying, climb (m/s, only where there is rising air) } */
   function update(state, dt) {
     if (!ctx || !n) return;
     clock += dt;
@@ -87,6 +99,19 @@ export function createAudio() {
     to(n.flutter.gain, state.upset ? 0.6 : 0.1 * state.brake + 0.3 * slow, 0.08);
     to(n.lfo.frequency, state.upset ? 13 : 7 + 0.25 * v, 0.2);
     to(n.creek.gain, 0.5 * (state.creek || 0), 0.4);
+    // the vario: beeps while climbing, quicker and higher the stronger the lift
+    const climb = state.flying ? state.climb || 0 : 0;
+    beepIn -= dt;
+    if (climb > 0.3 && beepIn <= 0) {
+      tone(560 + 150 * Math.min(climb, 5), 0.075, 0.16);
+      beepIn = clamp(0.62 - 0.1 * climb, 0.16, 0.6);
+    } else if (climb <= 0.3) beepIn = Math.min(beepIn, 0.05);
+  }
+
+  /** 'good': two rising notes; 'miss': a low buzz. */
+  function chime(kind) {
+    if (kind === 'good') { tone(880, 0.16, 0.22); tone(1320, 0.28, 0.2, 0.09); }
+    else tone(150, 0.28, 0.2, 0, 'triangle');
   }
 
   function burst(buffer, type, from, toHz, seconds, level, pan = 0, q = 0.9) {
@@ -149,5 +174,5 @@ export function createAudio() {
     if (on) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {});
   }
 
-  return { unlock, update, whoosh, touchdown, crash, setEnabled, hold, get started() { return !!ctx; }, get state() { return ctx ? ctx.state : 'none'; } };
+  return { unlock, update, whoosh, touchdown, crash, chime, setEnabled, hold, get started() { return !!ctx; }, get state() { return ctx ? ctx.state : 'none'; } };
 }

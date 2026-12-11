@@ -8,6 +8,8 @@
   --gold-ink: #241a03;
   --danger: #ff7a59;
   --good: #9be28f;
+  --lift: #84d4ff;
+  --drop: #ff8a6e;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -187,7 +189,7 @@ button { cursor: pointer; }
   position: absolute;
   left: 50%;
   top: -52px;
-  transform: translateX(-50%);
+  transform: translateX(calc(-50% + var(--nudge, 0px)));
   padding: 0 7px;
   border-radius: 8px;
   background: var(--glass-strong);
@@ -218,6 +220,35 @@ button { cursor: pointer; }
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
   filter: drop-shadow(0 0 1px #000);
 }
+
+/* the high valley: what is still to do, and a second marker for the thermal, the camp or the next gate */
+.tasks {
+  position: absolute;
+  top: calc(112px + var(--safe-top));
+  right: calc(12px + var(--safe-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.task {
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.task.cargo { border-color: var(--drop); color: var(--drop); }
+.task.done { border-color: var(--good); color: var(--good); }
+.marker.aux { --mark: var(--lift); }
+.marker.aux.camp { --mark: var(--drop); }
+.marker.aux.gate { --mark: var(--ink); }
+.marker.aux .marker-ring { border: 3px dashed var(--mark); }
+.marker.aux .marker-ring::after, .marker.aux .marker-arrow::before { background: var(--mark); }
+.marker.aux .marker-text { color: var(--mark); }
 
 .alert {
   position: absolute;
@@ -253,6 +284,9 @@ button { cursor: pointer; }
 .popup b { font-size: 30px; line-height: 1; }
 .popup span { font-size: 13px; color: var(--ink); letter-spacing: 0.08em; }
 .popup.left { left: 20%; }
+.popup.mid { left: 0; right: 0; top: 30%; }
+.popup.lift b { color: var(--lift); }
+.popup.miss b { color: var(--danger); }
 .popup.right { right: 20%; }
 @keyframes rise {
   0% { opacity: 0; transform: translateY(14px) scale(0.9); }
@@ -323,6 +357,9 @@ button { cursor: pointer; }
 .touch-steer svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
 .touch-brake { width: 94px; height: 94px; border-color: var(--gold) !important; color: var(--gold); font-weight: 650; font-size: 17px; letter-spacing: 0.1em; }
 .touch button.down { background: rgba(242, 178, 28, 0.42); border-color: var(--gold); }
+.touch-act { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.touch-drop { width: 70px; height: 70px; border-color: var(--drop) !important; color: var(--drop); font-weight: 650; font-size: 15px; letter-spacing: 0.06em; }
+.touch .touch-drop.down { background: rgba(255, 122, 89, 0.4); }
 
 /* ------------------------------------------------------------------ menu */
 
@@ -384,6 +421,10 @@ button { cursor: pointer; }
 .levels h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; letter-spacing: 0.16em; color: var(--ink-soft); }
 .level-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .level-list li { display: grid; }
+.level-list li.chapter { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 8px 0 0; }
+.level-list li.chapter:first-child { margin-top: 0; }
+.chapter-name { font-size: 15px; font-weight: 650; color: var(--gold); letter-spacing: 0.06em; }
+.chapter-about { font-size: 13px; color: var(--ink-soft); }
 .level-card {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) auto;

@@ -497,6 +497,147 @@ export const COPY = {
   }
 };
 
+// Chapter two, the high valley: rising air, supply drops, stone gates and the ghost. Each language's additions
+// are kept together here and merged into the words above (lists are extended, everything else filled in).
+const HIGH_VALLEY = {
+  'zh-TW': {
+    description: '第一人稱低空滑翔遊戲：從山峰起飛，穿過花崗岩峽谷與巨杉林，再到雪線下的冰河谷乘上升氣流爬高，減速放平，落在金色圓圈裡。兩章共八關。',
+    levels: [
+      ['冰斗湖', '第一次碰上升氣流。直接滑下去到不了金圈：找盤旋的鳥群，飛進去繞圈爬高。'],
+      ['空投補給', '三道上升氣流，半路還要把補給包丟進營地的紅圈。'],
+      ['石門天險', '最長的一趟：先盤旋爬高，再依序穿過六道石門，尾段有側風。']
+    ],
+    chapters: ['第一章　峽谷篇', '第二章　高山篇'],
+    chapterAbout: ['花崗岩峽谷與巨杉林：學會滑翔和降落。', '雪線下的冰河谷：乘上升氣流爬高、空投補給、穿越石門。'],
+    lockedAfter: '降落第 {n} 關後解鎖',
+    lifts: '上升氣流 ×{n}',
+    camps: '空投 ×{n}',
+    gates: '石門 ×{n}',
+    ghost: '幽靈陪飛',
+    dropKeys: 'Enter 或 F 投放補給包',
+    dropButton: '投放',
+    howLift: '高山篇：鳥群盤旋、白點往上飄的地方就是上升氣流。飛進去持續繞圈，升降表轉綠就是在爬升，爬夠了再往前飛。',
+    howDrop: '帶著補給包時，飛近營地的紅圈按 Enter 或 F 投放（觸控按「投放」）。包會往前飛一段才落地，要提早放。',
+    howGhost: '幽靈陪飛：每關會留下你最好的一趟，之後以半透明的滑翔翼陪你飛。',
+    intro: {
+      tarn: '一路滑下去到不了金圈。找到盤旋的鳥群，飛進上升氣流繞圈爬高。',
+      supply: '靠三道上升氣流飛完全程；半路把補給包丟進營地的紅圈，越靠近圈心分數越高。',
+      arches: '先盤旋爬高，再依序穿過六道石門，漏一道扣分。尾段有側風。'
+    },
+    hud: { climb: '爬升', cargo: '補給包', gates: '石門', lift: '上升氣流', camp: '營地', gate: '石門' },
+    pop: { lift: '上升氣流', top: '到頂了，往前飛', pack: '補給命中', packMiss: '偏了 {d} 公尺', packWet: '掉進水裡', arch: '石門 {n}/{of}', archMiss: '漏掉石門' },
+    reason: { lake: '掉進湖裡' },
+    detail: { lake: '落進了金圈後方的湖裡。' },
+    stats: { climbed: '爬升高度', thermals: '進入氣流', packs: '補給落點', arches: '穿過石門' },
+    score: { drop: '空投補給', route: '石門路線' },
+    unlockedChapter: '高山篇開放了：第 {n} 關'
+  },
+  'zh-CN': {
+    description: '第一人称低空滑翔游戏：从山峰起飞，穿过花岗岩峡谷与巨杉林，再到雪线下的冰川谷乘上升气流爬高，减速放平，落在金色圆圈里。两章共八关。',
+    levels: [
+      ['冰斗湖', '第一次碰上上升气流。直接滑下去到不了金圈：找盘旋的鸟群，飞进去绕圈爬高。'],
+      ['空投补给', '三道上升气流，半路还要把补给包丢进营地的红圈。'],
+      ['石门天险', '最长的一趟：先盘旋爬高，再依次穿过六道石门，尾段有侧风。']
+    ],
+    chapters: ['第一章　峡谷篇', '第二章　高山篇'],
+    chapterAbout: ['花岗岩峡谷与巨杉林：学会滑翔和降落。', '雪线下的冰川谷：乘上升气流爬高、空投补给、穿越石门。'],
+    lockedAfter: '降落第 {n} 关后解锁',
+    lifts: '上升气流 ×{n}',
+    camps: '空投 ×{n}',
+    gates: '石门 ×{n}',
+    ghost: '幽灵陪飞',
+    dropKeys: 'Enter 或 F 投放补给包',
+    dropButton: '投放',
+    howLift: '高山篇：鸟群盘旋、白点往上飘的地方就是上升气流。飞进去持续绕圈，升降表变绿就是在爬升，爬够了再往前飞。',
+    howDrop: '带着补给包时，飞近营地的红圈按 Enter 或 F 投放（触控按“投放”）。包会往前飞一段才落地，要提早放。',
+    howGhost: '幽灵陪飞：每关会留下你最好的一趟，之后以半透明的滑翔翼陪你飞。',
+    intro: {
+      tarn: '一路滑下去到不了金圈。找到盘旋的鸟群，飞进上升气流绕圈爬高。',
+      supply: '靠三道上升气流飞完全程；半路把补给包丢进营地的红圈，越靠近圈心分数越高。',
+      arches: '先盘旋爬高，再依次穿过六道石门，漏一道扣分。尾段有侧风。'
+    },
+    hud: { climb: '爬升', cargo: '补给包', gates: '石门', lift: '上升气流', camp: '营地', gate: '石门' },
+    pop: { lift: '上升气流', top: '到顶了，往前飞', pack: '补给命中', packMiss: '偏了 {d} 米', packWet: '掉进水里', arch: '石门 {n}/{of}', archMiss: '漏掉石门' },
+    reason: { lake: '掉进湖里' },
+    detail: { lake: '落进了金圈后方的湖里。' },
+    stats: { climbed: '爬升高度', thermals: '进入气流', packs: '补给落点', arches: '穿过石门' },
+    score: { drop: '空投补给', route: '石门路线' },
+    unlockedChapter: '高山篇开放了：第 {n} 关'
+  },
+  en: {
+    description: 'A first-person low-level gliding game. Launch from a peak, fly a granite canyon and a grove of giant sequoias, then climb in thermals up a glacier valley, slow down, flatten out and land in the gold ring. Eight levels in two chapters.',
+    levels: [
+      ['Tarn', 'Your first thermal. A straight glide will not reach the ring: find the circling birds and climb.'],
+      ['Supply run', 'Three thermals, and a supply pack to drop on the camp’s red cross on the way.'],
+      ['Stone gates', 'The longest flight: climb first, then fly six stone gates in order. Crosswind at the end.']
+    ],
+    chapters: ['Chapter 1 · The canyon', 'Chapter 2 · The high valley'],
+    chapterAbout: ['Granite canyon and giant sequoias: learn to glide and land.', 'A glacier valley below the snow line: climb in thermals, drop supplies, fly the stone gates.'],
+    lockedAfter: 'Land level {n} to unlock',
+    lifts: 'Thermals ×{n}',
+    camps: 'Drops ×{n}',
+    gates: 'Gates ×{n}',
+    ghost: 'Ghost',
+    dropKeys: 'Enter or F drops the pack',
+    dropButton: 'Drop',
+    howLift: 'In the high valley, rising air is where birds circle and white specks drift upwards. Fly in and keep circling; the climb gauge turns green while you go up. Move on once you are high enough.',
+    howDrop: 'With a pack on board, press Enter or F near the camp’s red cross (tap Drop on a touch screen). The pack carries forward before it lands, so let go early.',
+    howGhost: 'Ghost: each level keeps your best flight and flies it again beside you as a see-through glider.',
+    intro: {
+      tarn: 'A straight glide will not reach the ring. Find the circling birds and climb in the rising air.',
+      supply: 'Three thermals carry you there. On the way, drop the pack on the camp’s red cross: the closer, the more it scores.',
+      arches: 'Climb first, then fly the six stone gates in order; each one missed costs points. Crosswind at the end.'
+    },
+    hud: { climb: 'Climb', cargo: 'Pack', gates: 'Gates', lift: 'Thermal', camp: 'Camp', gate: 'Gate' },
+    pop: { lift: 'Thermal', top: 'Topped out: move on', pack: 'Supplies in', packMiss: '{d} m off', packWet: 'In the water', arch: 'Gate {n}/{of}', archMiss: 'Gate missed' },
+    reason: { lake: 'Into the lake' },
+    detail: { lake: 'You came down in the lake beyond the ring.' },
+    stats: { climbed: 'Height gained', thermals: 'Thermals', packs: 'Pack landed', arches: 'Gates flown' },
+    score: { drop: 'Supply drop', route: 'Stone gates' },
+    unlockedChapter: 'The high valley is open: level {n}'
+  },
+  'es-MX': {
+    description: 'Un juego de planeo a baja altura en primera persona. Despega de una cumbre, cruza un cañón de granito y un bosque de secuoyas gigantes, sube en térmicas por un valle glaciar, frena, nivela y aterriza en el anillo dorado. Ocho niveles en dos capítulos.',
+    levels: [
+      ['Laguna glaciar', 'Tu primera térmica. Planeando recto no llegas al anillo: busca las aves que giran y sube.'],
+      ['Suministros', 'Tres térmicas, y un paquete que dejar caer en la cruz roja del campamento.'],
+      ['Puertas de piedra', 'El vuelo más largo: sube primero y luego cruza seis puertas de piedra en orden. Viento cruzado al final.']
+    ],
+    chapters: ['Capítulo 1 · El cañón', 'Capítulo 2 · El valle alto'],
+    chapterAbout: ['Cañón de granito y secuoyas gigantes: aprende a planear y a aterrizar.', 'Un valle glaciar bajo la línea de nieve: sube en térmicas, lanza suministros y cruza las puertas de piedra.'],
+    lockedAfter: 'Aterriza el nivel {n} para desbloquear',
+    lifts: 'Térmicas ×{n}',
+    camps: 'Lanzamientos ×{n}',
+    gates: 'Puertas ×{n}',
+    ghost: 'Fantasma',
+    dropKeys: 'Enter o F suelta el paquete',
+    dropButton: 'Soltar',
+    howLift: 'En el valle alto, el aire sube donde giran las aves y flotan motas blancas hacia arriba. Entra y sigue girando; el indicador de ascenso se pone verde mientras subes. Sigue adelante cuando tengas altura.',
+    howDrop: 'Con un paquete a bordo, pulsa Enter o F cerca de la cruz roja del campamento (en pantalla táctil, toca Soltar). El paquete avanza antes de caer: suéltalo antes.',
+    howGhost: 'Fantasma: cada nivel guarda tu mejor vuelo y lo repite a tu lado como un planeador transparente.',
+    intro: {
+      tarn: 'Planeando recto no llegas al anillo. Busca las aves que giran y sube en el aire ascendente.',
+      supply: 'Tres térmicas te llevan. En el camino, suelta el paquete en la cruz roja del campamento: cuanto más cerca, más puntos.',
+      arches: 'Sube primero y luego cruza las seis puertas de piedra en orden; cada una que falles resta puntos. Viento cruzado al final.'
+    },
+    hud: { climb: 'Ascenso', cargo: 'Paquete', gates: 'Puertas', lift: 'Térmica', camp: 'Campamento', gate: 'Puerta' },
+    pop: { lift: 'Térmica', top: 'Arriba: sigue adelante', pack: 'Suministro entregado', packMiss: 'A {d} m', packWet: 'Cayó al agua', arch: 'Puerta {n}/{of}', archMiss: 'Puerta perdida' },
+    reason: { lake: 'Al lago' },
+    detail: { lake: 'Caíste en el lago que hay después del anillo.' },
+    stats: { climbed: 'Altura ganada', thermals: 'Térmicas', packs: 'Paquete', arches: 'Puertas cruzadas' },
+    score: { drop: 'Suministro', route: 'Puertas de piedra' },
+    unlockedChapter: 'Se abrió el valle alto: nivel {n}'
+  }
+};
+const merge = (into, from) => {
+  for (const [key, value] of Object.entries(from)) {
+    if (Array.isArray(value) && Array.isArray(into[key])) into[key] = [...into[key], ...value];
+    else if (value && typeof value === 'object' && !Array.isArray(value)) merge(into[key] ??= {}, value);
+    else into[key] = value;
+  }
+};
+for (const [code, words] of Object.entries(HIGH_VALLEY)) merge(COPY[code], words);
+
 /** Looks up `key` (dots walk into groups) in `language` and fills {name} slots from `values`. */
 export function translate(language, key, values) {
   let node = COPY[language] || COPY.en;

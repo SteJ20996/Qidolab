@@ -292,7 +292,7 @@ function plantCanvas(size) {
 // The glider as the pilot sees it. Coordinates are metres from the middle of the control bar:
 // x right, y up, z forward.
 
-function frameVertices() {
+function frameVertices({ pilot = false } = {}) {
   const out = [];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const unit = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -333,6 +333,64 @@ function frameVertices() {
     push(nose, n, 2, 0, 0); push(tip, n, 2, 1, 0); push(tail, n, 2, 0, 1);
   }
   tube(nose, tail, 0.03, 0);
+  if (pilot) {
+    // prone in the harness behind the bar: head, body and legs, hung from the apex
+    blob([0, 0.28, -0.62], 0.13, 0.14, 0.15, 3);
+    blob([0, 0.2, -1.3], 0.24, 0.19, 0.62, 3);
+    blob([0, 0.18, -2.15], 0.17, 0.13, 0.4, 3);
+    tube([0, 0.3, -1.1], apex, 0.012, 4, 4);
+    for (const s of [-1, 1]) tube([s * 0.2, 0.28, -0.9], [s * 0.45, 0, 0], 0.05, 3, 6);
+  }
+  return new Float32Array(out);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The thermals' birds, the camp and the supply packs.
+
+// A soaring bird seen from below: body, tail, and wings crooked at the wrist. aWing: across, along, out.
+function birdVertices() {
+  const out = [], tri = (...v) => v.forEach(p => out.push(p[0], p[1], Math.abs(p[0])));
+  tri([0, 0.42], [-0.07, -0.12], [0.07, -0.12]);
+  tri([-0.05, -0.1], [0.05, -0.1], [0.14, -0.42]); tri([-0.05, -0.1], [0.14, -0.42], [-0.14, -0.42]);
+  for (const s of [-1, 1]) {
+    const root = [[s * 0.06, 0.14], [s * 0.06, -0.16]], wrist = [[s * 0.5, 0.16], [s * 0.5, -0.12]], tip = [s, -0.06];
+    tri(root[0], wrist[0], wrist[1]); tri(root[0], wrist[1], root[1]);
+    tri(wrist[0], tip, wrist[1]);
+  }
+  return new Float32Array(out);
+}
+
+// Lit shapes: position, normal, colour and how far the cloth swings. Each face is flat-shaded.
+function propVertices(kind) {
+  const out = [];
+  const face = (pts, color, sway = () => 0) => {
+    const [a, b, c] = pts, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1;
+    for (let k = 1; k + 1 < pts.length; k++) for (const q of [pts[0], pts[k], pts[k + 1]]) out.push(...q, n[0] / l, n[1] / l, n[2] / l, ...color, sway(q));
+  };
+  const box = (x0, y0, z0, x1, y1, z1, color) => {
+    const P = (i, j, k) => [i ? x1 : x0, j ? y1 : y0, k ? z1 : z0];
+    face([P(0, 0, 1), P(1, 0, 1), P(1, 1, 1), P(0, 1, 1)], color); face([P(1, 0, 0), P(0, 0, 0), P(0, 1, 0), P(1, 1, 0)], color);
+    face([P(1, 0, 1), P(1, 0, 0), P(1, 1, 0), P(1, 1, 1)], color); face([P(0, 0, 0), P(0, 0, 1), P(0, 1, 1), P(0, 1, 0)], color);
+    face([P(0, 1, 1), P(1, 1, 1), P(1, 1, 0), P(0, 1, 0)], color); face([P(0, 0, 0), P(1, 0, 0), P(1, 0, 1), P(0, 0, 1)], color);
+  };
+  if (kind === 'tent') {
+    // a ridge tent, 2.4 m long: two sloping sides, a closed back and a dark doorway at the front
+    const W = 1.2, H = 1.5, Lh = 1.5, fly = [0.75, 0.24, 0.035], dark = [0.05, 0.035, 0.03];
+    for (const s of [-1, 1]) face([[s * W, 0, -Lh], [s * W, 0, Lh], [0, H, Lh], [0, H, -Lh]], fly);
+    face([[-W, 0, -Lh], [0, H, -Lh], [W, 0, -Lh]], fly);
+    face([[-W, 0, Lh], [W, 0, Lh], [0, H, Lh]], fly);
+    face([[-0.55, 0, Lh + 0.01], [0.55, 0, Lh + 0.01], [0, 0.9, Lh + 0.01]], dark);
+  } else if (kind === 'flag') {
+    // a 7 m pole with a red flag that streams out along +z
+    box(-0.05, 0, -0.05, 0.05, 7.2, 0.05, [0.35, 0.35, 0.34]);
+    const flag = [0.7, 0.05, 0.03];
+    face([[0, 7.1, 0.05], [0, 7.1, 2.2], [0, 5.8, 2.2], [0, 5.8, 0.05]], flag, q => (q[2] / 2.2) ** 1.5);
+  } else {
+    // a supply pack: an orange bag with a white band round it
+    box(-0.32, -0.22, -0.28, 0.32, 0.22, 0.28, [0.62, 0.16, 0.03]);
+    box(-0.33, -0.23, -0.06, 0.33, 0.23, 0.06, [0.7, 0.7, 0.68]);
+  }
   return new Float32Array(out);
 }
 
@@ -364,7 +422,12 @@ export function createRenderer(canvas) {
     frame: program(gl, GLSL.FRAME_VS, GLSL.FRAME_FS),
     rock: program(gl, GLSL.ROCK_VS, GLSL.ROCK_FS, ['uNoise']),
     log: program(gl, GLSL.LOG_VS, GLSL.TRUNK_FS, ['uNoise']),
-    plant: program(gl, GLSL.PLANT_VS, GLSL.PLANT_FS, ['uPlants'])
+    plant: program(gl, GLSL.PLANT_VS, GLSL.PLANT_FS, ['uPlants']),
+    bird: program(gl, GLSL.BIRD_VS, GLSL.BIRD_FS),
+    mote: program(gl, GLSL.MOTE_VS, GLSL.MOTE_FS),
+    prop: program(gl, GLSL.PROP_VS, GLSL.PROP_FS),
+    ghost: program(gl, GLSL.GHOST_VS, GLSL.GHOST_FS),
+    glow: program(gl, GLSL.GLOW_VS, GLSL.GLOW_FS)
   };
 
   // --- textures shared by every level
@@ -451,7 +514,36 @@ export function createRenderer(canvas) {
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
   gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12);
   gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24);
+
+  const ghostVAO = gl.createVertexArray(), ghostData = frameVertices({ pilot: true });
+  gl.bindVertexArray(ghostVAO);
+  buffer(gl, gl.ARRAY_BUFFER, ghostData);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24);
+
+  // birds and props: one mesh each, with their instances streamed in every frame
+  const propBuffer = gl.createBuffer();
+  const birdVAO = gl.createVertexArray(), birdData = birdVertices();
+  gl.bindVertexArray(birdVAO);
+  buffer(gl, gl.ARRAY_BUFFER, birdData);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, propBuffer);
+  for (const a of [4, 5]) { gl.enableVertexAttribArray(a); gl.vertexAttribDivisor(a, 1); gl.vertexAttribPointer(a, 4, gl.FLOAT, false, 32, (a - 4) * 16); }
+  const props = Object.fromEntries(['tent', 'flag', 'pack'].map(kind => {
+    const vao = gl.createVertexArray(), data = propVertices(kind);
+    gl.bindVertexArray(vao);
+    buffer(gl, gl.ARRAY_BUFFER, data);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 40, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 40, 24);
+    gl.bindBuffer(gl.ARRAY_BUFFER, propBuffer);
+    for (const a of [4, 5]) { gl.enableVertexAttribArray(a); gl.vertexAttribDivisor(a, 1); gl.vertexAttribPointer(a, 4, gl.FLOAT, false, 32, (a - 4) * 16); }
+    return [kind, { vao, count: data.length / 10 }];
+  }));
+  const moteVAO = gl.createVertexArray();
   gl.bindVertexArray(null);
+  const MOTES = 260;
 
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
@@ -601,11 +693,48 @@ export function createRenderer(canvas) {
     lv = {
       world, vao, buffers, lightmap, cover, indexCount: index.length, air: atmosphere(world.level),
       rect: [lm.x0, lm.z0, 1 / (lm.w * lm.res), 1 / (lm.h * lm.res)],
-      lines: [world.derived.startH + 760, world.derived.startH + 520],
+      lines: world.lines ? [world.lines.snow, world.lines.tree] : [world.derived.startH + 760, world.derived.startH + 520],
+      biome: world.biome === 'alpine' ? [1, 90, 120, 0] : [0, 320, 420, 0],
+      lake: world.lake ? [world.lake.x, world.lake.z, world.lake.rx, world.lake.rz] : [0, 0, 0, 0],
+      lakeB: world.lake ? [world.lake.a, world.lake.b, 0, 0] : [0, 0, 0, 0],
+      birds: birdsFor(world), camps: campProps(world),
       count, inst, kind, type, bucket: new Uint8Array(count), order: new Uint32Array(count), distance: new Float32Array(count),
       draw: new Float32Array(count * INSTANCE_FLOATS), counts: new Int32Array(BUCKETS), first: new Int32Array(BUCKETS + 1), fill: new Int32Array(BUCKETS)
     };
     shade = 1;
+  }
+
+  // Five or six birds in each thermal, circling the same way at different heights.
+  function birdsFor(world) {
+    const out = [], rnd = mulberry32(911);
+    (world.thermals || []).forEach((th, k) => {
+      const dir = k % 2 ? 1 : -1, n = 5 + (k % 2);
+      for (let i = 0; i < n; i++) {
+        out.push(th.x, th.base, th.z, 16 + 18 * rnd(), i / n * TAU + rnd(), dir, (th.top - th.base) * (0.3 + 0.6 * rnd()), 1.7 + 0.5 * rnd());
+      }
+    });
+    return new Float32Array(out);
+  }
+  // Two tents and a flag beside each camp's drop zone.
+  function campProps(world) {
+    const tents = [], flags = [];
+    for (const c of world.camps || []) {
+      const away = c.x > world.line.x(c.z) ? 1 : -1;
+      for (const [dx, dz, yaw, tint] of [[c.r + 6, -3, 2.1, [1, 1, 1]], [c.r + 9.5, 4, 2.6, [0.9, 1.9, 1.4]]]) {
+        const x = c.x + away * dx, z = c.z + dz;
+        tents.push(x, world.heightAt(x, z), z, yaw * away, ...tint, 0);
+      }
+      const fx = c.x - away * (c.r + 3), fz = c.z - 2;
+      flags.push(fx, world.heightAt(fx, fz) - 0.2, fz, 0, 1, 1, 1, 0);
+    }
+    return { tents: new Float32Array(tents), flags: new Float32Array(flags) };
+  }
+  function drawProps(kind, data) {
+    if (!data.length) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, propBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    gl.bindVertexArray(kind === 'bird' ? birdVAO : props[kind].vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, kind === 'bird' ? birdData.length / 3 : props[kind].count, data.length / 8);
   }
 
   function common(pr) {
@@ -706,6 +835,11 @@ export function createRenderer(canvas) {
     gl.uniform1f(pr.u('uShadowStrength'), view.frame ? 0.85 * (1 - smoothstep(30, 120, agl)) * shade : 0);
     gl.uniform1f(pr.u('uTime'), view.time);
     gl.uniform2fv(pr.u('uLines'), lv.lines);
+    gl.uniform4fv(pr.u('uBiome'), lv.biome);
+    gl.uniform4fv(pr.u('uLake'), lv.lake);
+    gl.uniform4fv(pr.u('uLakeB'), lv.lakeB);
+    const camp = (world.camps || [])[0];
+    gl.uniform4f(pr.u('uCamp'), camp ? camp.x : 0, camp ? camp.z : 0, camp ? camp.r : 0, 0);
     gl.uniform1f(pr.u('uUnder'), COVER.plants.reach * detail);
     gl.bindVertexArray(lv.vao);
     gl.drawElements(gl.TRIANGLES, lv.indexCount, gl.UNSIGNED_INT, 0);
@@ -758,6 +892,26 @@ export function createRenderer(canvas) {
     drawCover(plants, pr, view, plants.reach * detail, tanLimit);
     if (coverage) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
 
+    // --- birds in the thermals, the camp, and supply packs in the air or on the ground
+    if (lv.birds.length) {
+      pr = prog.bird;
+      common(pr);
+      gl.uniform1f(pr.u('uTime'), view.time);
+      drawProps('bird', lv.birds);
+    }
+    if (lv.camps.tents.length || (view.packs && view.packs.length)) {
+      pr = prog.prop;
+      common(pr);
+      gl.uniform1f(pr.u('uTime'), view.time);
+      drawProps('tent', lv.camps.tents);
+      drawProps('flag', lv.camps.flags);
+      if (view.packs && view.packs.length) {
+        const packs = new Float32Array(view.packs.length * 8);
+        view.packs.forEach((q, i) => packs.set([q.x, q.y + (q.done ? 0.2 : 0), q.z, q.spin, 1, 1, 1, q.done ? 0 : q.t * 4.5], i * 8));
+        drawProps('pack', packs);
+      }
+    }
+
     // --- sky
     pr = prog.sky;
     common(pr);
@@ -768,6 +922,54 @@ export function createRenderer(canvas) {
     gl.uniform1f(pr.u('uTime'), view.time);
     gl.bindVertexArray(skyVAO);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // --- see-through things: the motes in the rising air, then the ghost
+    const thermals = world.thermals || [];
+    if (thermals.length) {
+      pr = prog.mote;
+      common(pr);
+      gl.uniform1f(pr.u('uTime'), view.time);
+      gl.uniform1f(pr.u('uPixels'), fy * H / 2);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
+      gl.bindVertexArray(moteVAO);
+      for (const th of thermals) {
+        if (Math.hypot(th.x - view.x, th.z - view.z) > 1000) continue;
+        gl.uniform4f(pr.u('uThermal'), th.x, th.base, th.z, th.r);
+        gl.uniform1f(pr.u('uTop'), th.top);
+        gl.drawArrays(gl.POINTS, 0, MOTES);
+      }
+      gl.depthMask(true); gl.disable(gl.BLEND);
+    }
+    const g = view.ghost;
+    if (g) {
+      const d = Math.hypot(g.x - view.x, g.y - view.y, g.z - view.z), fade = smoothstep(5, 14, d);
+      if (fade > 0) {
+        pr = prog.ghost;
+        common(pr);
+        // the ghost's own frame: heading, then the climb or dive, then the bank
+        const ch = Math.cos(g.psi), sh = Math.sin(g.psi), cg = Math.cos(g.gamma), sg = Math.sin(g.gamma), cb = Math.cos(g.phi), sb = Math.sin(g.phi);
+        const fwd = [sh * cg, sg, ch * cg], r0 = [ch, 0, -sh], u0 = [-sh * sg, cg, -ch * sg];
+        const right = r0.map((v, i) => v * cb - u0[i] * sb), up = u0.map((v, i) => v * cb + r0[i] * sb);
+        gl.uniform3f(pr.u('uAt'), g.x, g.y, g.z);
+        gl.uniform3fv(pr.u('uRight'), right);
+        gl.uniform3fv(pr.u('uUp'), up);
+        gl.uniform3fv(pr.u('uFwd'), fwd);
+        gl.uniform3f(pr.u('uShift'), 0, -0.3, 0.7);
+        gl.uniform1f(pr.u('uFade'), fade);
+        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+        gl.bindVertexArray(ghostVAO);
+        gl.drawArrays(gl.TRIANGLES, 0, ghostData.length / 9);
+        pr = prog.glow;
+        common(pr);
+        gl.uniform3f(pr.u('uAt'), g.x + up[0] * 0.8, g.y + up[1] * 0.8, g.z + up[2] * 0.8);
+        gl.uniform1f(pr.u('uPixels'), fy * H / 2);
+        gl.uniform1f(pr.u('uFade'), fade);
+        gl.blendFunc(gl.ONE, gl.ONE);
+        gl.bindVertexArray(moteVAO);
+        gl.drawArrays(gl.POINTS, 0, 1);
+        gl.depthMask(true); gl.disable(gl.BLEND);
+      }
+    }
 
     // --- the glider around the pilot
     if (view.frame) {

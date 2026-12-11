@@ -84,18 +84,53 @@ uniform vec2 uLines;            // snow line, tree line
 uniform float uUnder;           // how far the undergrowth is drawn
 out vec4 outColor;
 
-// Ground and creek colours, linear.
-const vec3 GRASS_DARK = vec3(0.055, 0.095, 0.028), GRASS_LIGHT = vec3(0.125, 0.150, 0.050), GRASS_DRY = vec3(0.18, 0.16, 0.08);
-const vec3 WET_MEADOW = vec3(0.030, 0.070, 0.024), MOWN = vec3(0.11, 0.15, 0.045);
-const vec3 FLOWER_A = vec3(0.72, 0.70, 0.60), FLOWER_B = vec3(0.62, 0.44, 0.04), FLOWER_C = vec3(0.20, 0.15, 0.50);   // yarrow, buttercup, lupine
-const float FLOWER_DENSITY = 0.22;
-const vec3 DRY_A = vec3(0.17, 0.135, 0.09), DRY_B = vec3(0.28, 0.25, 0.2);
-const vec3 SAND = vec3(0.21, 0.19, 0.15), STONE_A = vec3(0.22, 0.22, 0.21), STONE_B = vec3(0.40, 0.37, 0.32), STONE_C = vec3(0.55, 0.53, 0.50);
-const vec3 STONE_MEAN = vec3(0.30, 0.28, 0.25), CUT_EARTH = vec3(0.15, 0.10, 0.065), WET_TINT = vec3(0.52, 0.52, 0.5);
-const vec3 WATER_ABSORB = vec3(1.1, 0.5, 0.85);    // per metre: red goes first, so the shallows show the bed and the pools turn green
-const vec3 WATER_SCATTER = vec3(0.025, 0.06, 0.04);
-const vec3 BANK_REFL = vec3(0.10, 0.14, 0.07);     // what low reflections show: the grass and trees on the far bank
-const float WATER_DEPTH = 1.05, BAR_WIDTH = 1.3;
+uniform vec4 uBiome;            // high valley (0 or 1), snow band, snow wobble, -
+uniform vec4 uLake;             // x, z, half-widths along x and z (0: no lake)
+uniform vec4 uLakeB;            // shore wobble phases, -, -
+uniform vec4 uCamp;             // drop zone x, z, radius (0: none), -
+
+// Ground and creek colours, linear: the canyon in early summer (_A), and the high valley (_B) with yellow-green
+// turf full of flowers, wide pale gravel and milky turquoise meltwater.
+const vec3 GRASS_DARK_A = vec3(0.055, 0.095, 0.028), GRASS_LIGHT_A = vec3(0.125, 0.150, 0.050), GRASS_DRY_A = vec3(0.18, 0.16, 0.08);
+const vec3 GRASS_DARK_B = vec3(0.080, 0.135, 0.036), GRASS_LIGHT_B = vec3(0.215, 0.235, 0.075), GRASS_DRY_B = vec3(0.27, 0.24, 0.11);
+const vec3 WET_MEADOW_A = vec3(0.030, 0.070, 0.024), MOWN_A = vec3(0.11, 0.15, 0.045);
+const vec3 WET_MEADOW_B = vec3(0.055, 0.115, 0.035), MOWN_B = vec3(0.13, 0.18, 0.05);
+const vec3 FLOWER_A_A = vec3(0.72, 0.70, 0.60), FLOWER_B_A = vec3(0.62, 0.44, 0.04), FLOWER_C_A = vec3(0.20, 0.15, 0.50);   // yarrow, buttercup, lupine
+const vec3 FLOWER_A_B = vec3(0.78, 0.58, 0.03), FLOWER_B_B = vec3(0.80, 0.78, 0.70), FLOWER_C_B = vec3(0.55, 0.16, 0.32);   // arnica, edelweiss, alpine pinks
+const vec3 DRY_A_A = vec3(0.17, 0.135, 0.09), DRY_B_A = vec3(0.28, 0.25, 0.2);
+const vec3 DRY_A_B = vec3(0.20, 0.17, 0.12), DRY_B_B = vec3(0.33, 0.31, 0.26);
+const vec3 SAND_A = vec3(0.21, 0.19, 0.15), STONE_A_A = vec3(0.22, 0.22, 0.21), STONE_B_A = vec3(0.40, 0.37, 0.32), STONE_C_A = vec3(0.55, 0.53, 0.50);
+const vec3 SAND_B = vec3(0.34, 0.33, 0.30), STONE_A_B = vec3(0.32, 0.32, 0.32), STONE_B_B = vec3(0.48, 0.46, 0.43), STONE_C_B = vec3(0.62, 0.61, 0.58);
+const vec3 STONE_MEAN_A = vec3(0.30, 0.28, 0.25), CUT_EARTH_A = vec3(0.15, 0.10, 0.065), WET_TINT_A = vec3(0.52, 0.52, 0.5);
+const vec3 STONE_MEAN_B = vec3(0.40, 0.39, 0.37), CUT_EARTH_B = vec3(0.20, 0.15, 0.10), WET_TINT_B = vec3(0.6, 0.62, 0.62);
+// per metre: red goes first, so the shallows show the bed and the pools turn green; glacial flour turns the meltwater turquoise
+const vec3 WATER_ABSORB_A = vec3(1.1, 0.5, 0.85), WATER_SCATTER_A = vec3(0.025, 0.06, 0.04);
+const vec3 WATER_ABSORB_B = vec3(2.6, 0.9, 0.75), WATER_SCATTER_B = vec3(0.05, 0.30, 0.31);
+const vec3 BANK_REFL_A = vec3(0.10, 0.14, 0.07), BANK_REFL_B = vec3(0.12, 0.16, 0.09);   // what low reflections show: the far bank
+#define HIGH uBiome.x
+#define GRASS_DARK mix(GRASS_DARK_A, GRASS_DARK_B, HIGH)
+#define GRASS_LIGHT mix(GRASS_LIGHT_A, GRASS_LIGHT_B, HIGH)
+#define GRASS_DRY mix(GRASS_DRY_A, GRASS_DRY_B, HIGH)
+#define WET_MEADOW mix(WET_MEADOW_A, WET_MEADOW_B, HIGH)
+#define MOWN mix(MOWN_A, MOWN_B, HIGH)
+#define FLOWER_A mix(FLOWER_A_A, FLOWER_A_B, HIGH)
+#define FLOWER_B mix(FLOWER_B_A, FLOWER_B_B, HIGH)
+#define FLOWER_C mix(FLOWER_C_A, FLOWER_C_B, HIGH)
+#define FLOWER_DENSITY mix(0.22, 0.45, HIGH)
+#define DRY_A mix(DRY_A_A, DRY_A_B, HIGH)
+#define DRY_B mix(DRY_B_A, DRY_B_B, HIGH)
+#define SAND mix(SAND_A, SAND_B, HIGH)
+#define STONE_A mix(STONE_A_A, STONE_A_B, HIGH)
+#define STONE_B mix(STONE_B_A, STONE_B_B, HIGH)
+#define STONE_C mix(STONE_C_A, STONE_C_B, HIGH)
+#define STONE_MEAN mix(STONE_MEAN_A, STONE_MEAN_B, HIGH)
+#define CUT_EARTH mix(CUT_EARTH_A, CUT_EARTH_B, HIGH)
+#define WET_TINT mix(WET_TINT_A, WET_TINT_B, HIGH)
+#define WATER_ABSORB mix(WATER_ABSORB_A, WATER_ABSORB_B, HIGH)
+#define WATER_SCATTER mix(WATER_SCATTER_A, WATER_SCATTER_B, HIGH)
+#define BANK_REFL mix(BANK_REFL_A, BANK_REFL_B, HIGH)
+#define WATER_DEPTH mix(1.05, 0.7, HIGH)
+#define BAR_WIDTH mix(1.3, 2.8, HIGH)
 
 vec3 bump(vec3 N, vec3 p, float h, float strength) {
   vec3 dpdx = dFdx(p), dpdy = dFdy(p);
@@ -241,6 +276,7 @@ void main() {
   // scrub holding on wherever the wall eases into a ledge
   float scrub = smoothstep(0.4, 0.55, N0.y) * (1.0 - smoothstep(0.8, 0.9, N0.y)) * smoothstep(0.5, 0.68, nMid.g * 0.5 + nMacro.r * 0.5);
   granite = mix(granite, vec3(0.045, 0.065, 0.03) * (0.7 + 0.6 * nMid.r), scrub * 0.85);
+  granite = mix(granite, granite * vec3(0.78, 0.80, 0.84), HIGH);
 
   vec3 talus = vec3(0.26, 0.25, 0.235) * (0.45 + 1.0 * nFine.b) * (0.75 + 0.5 * nMid.g);
   // close up, scree breaks into separate stones
@@ -259,7 +295,7 @@ void main() {
   vec3 grass = GRASS_DARK;
   if (sward > 0.0) {
     float gN = nMid.g * 0.42 + nMacro.r * 0.33 + texture(uNoise, top / 16.0 + 0.21).r * 0.25;
-    grass = mix(GRASS_DARK, GRASS_LIGHT, smoothstep(0.2, 0.85, gN));
+    grass = mix(GRASS_DARK, GRASS_LIGHT, smoothstep(mix(0.2, 0.28, HIGH), mix(0.85, 0.72, HIGH), gN));
     grass = mix(grass, GRASS_DRY, smoothstep(0.5, 0.8, nMacro.g * 0.55 + nMid.b * 0.45) * 0.22);
     // the blades, combed one way by the wind: fine streaks rather than mottling
     float comb = texture(uNoise, vec2(top.x / 0.7, top.y / 3.4) + 0.13).a;
@@ -282,7 +318,7 @@ void main() {
   vec3 soil = mix(dry, duff, smoothstep(0.04, 0.38, forest));
   soil = mix(soil, grass, sward);
   // ranker, greener growth along the water
-  float riparian = creek ? smoothstep(7.0, 0.5, shore) * banks * (0.75 + 0.5 * nFine.r) : 0.0;
+  float riparian = creek ? smoothstep(mix(7.0, 5.0, HIGH), 0.5, shore) * banks * (0.75 + 0.5 * nFine.r) : 0.0;
   soil = mix(soil, WET_MEADOW * (0.75 + 0.5 * nFine.b), sat(riparian) * 0.85);
   // needles, twigs and bare patches at arm's length
   float microFade = 1.0 - smoothstep(0.015, 0.09, footprint);
@@ -298,7 +334,11 @@ void main() {
   float canopy = smoothstep(0.36, 0.52, nMacro.r * 0.55 + nMid.g * 0.45) * (1.0 - smoothstep(0.16, 0.42, slope));
   canopy *= smoothstep(650.0, 1300.0, dist) * (1.0 - smoothstep(uLines.y - 220.0, uLines.y + 120.0, vPos.y + (nMacro.r - 0.5) * 260.0));
   albedo = mix(albedo, vec3(0.022, 0.042, 0.022) * (0.6 + 0.8 * nMid.r), canopy * 0.94);
-  float snow = smoothstep(uLines.x, uLines.x + 320.0, vPos.y + (nMacro.g - 0.5) * 420.0) * (1.0 - smoothstep(0.38, 0.66, slope + (nMid.r - 0.5) * 0.2));
+  float snowAt = vPos.y + (nMacro.g - 0.5) * uBiome.z;
+  float snow = smoothstep(uLines.x, uLines.x + uBiome.y, snowAt) * (1.0 - smoothstep(0.38, 0.66, slope + (nMid.r - 0.5) * 0.2));
+  // old snow lingers in the gullies, where the water stains run, and on the ledges between them
+  snow = max(snow, HIGH * smoothstep(uLines.x + 15.0, uLines.x + 15.0 + uBiome.y, snowAt + (nMid.g - 0.5) * 40.0)
+    * max(smoothstep(0.42, 0.22, streak) * steep, smoothstep(0.62, 0.8, nMid.b) * (1.0 - steep)) * (1.0 - smoothstep(0.62, 0.78, slope)));
   albedo = mix(albedo, vec3(0.80, 0.84, 0.90), snow);
 
   // --- the creek: its surface first, since the bed is seen through it
@@ -354,6 +394,31 @@ void main() {
     barRelief *= onBar;
   }
 
+  // --- the tarn past the ring: still water inside the same outline the flight uses, a beach of pale gravel
+  float tarn = 0.0;
+  if (uLake.z > 0.0) {
+    vec2 ld = (p - uLake.xy) / uLake.zw;
+    float la = atan(ld.y, ld.x);
+    float edge = (length(ld) - 1.0 - 0.08 * sin(3.0 * la + uLakeB.x) - 0.05 * sin(5.0 * la + uLakeB.y)) * min(uLake.z, uLake.w);
+    edge += (nMid.r - 0.5) * 1.2 + (nFine.g - 0.5) * 0.3;
+    if (edge < 7.0) {
+      float beach = smoothstep(4.5 + 2.5 * nMid.b, 1.0, edge), damp = smoothstep(1.4, -0.1, edge);
+      albedo = mix(albedo, mix(SAND, STONE_MEAN, 0.55) * (0.8 + 0.4 * nFine.b), beach * 0.85);
+      albedo = mix(albedo, albedo * WET_TINT, damp);
+      wet = max(wet, damp);
+      float lw = smoothstep(0.08 + footprint, -0.08 - footprint, edge);
+      if (lw > water) {
+        water = lw; tarn = 1.0; riffle = 0.0; fp = TURN * p;
+        rel = sat(-edge / 22.0);
+        depth = 0.3 + 4.5 * rel;
+        // only a breath of wind on it: long low swells and a fine cat's-paw
+        vec2 g = waveGrad(p / 6.0 + vec2(0.0, uTime * 0.05)) * (0.03 / 6.0) + waveGrad(TURN * p / 1.4 + vec2(uTime * 0.11, 0.3)) * (0.012 / 1.4);
+        g *= 1.0 - 0.75 * smoothstep(0.1, 1.0, footprint);
+        Nw = normalize(vec3(-g.x, 1.0, -g.y));
+      }
+    }
+  }
+
   // --- landing zone: mown grass and a painted ring
   float inside = smoothstep(uLZ.z + 0.5, uLZ.z - 1.5, dl);
   albedo = mix(albedo, MOWN * (0.8 + 0.4 * nFine.g), inside * 0.8);
@@ -396,7 +461,7 @@ void main() {
     vec3 R = reflect(-V, Nw);
     // low reflections show the banks, trees and walls rather than the sky
     float open = smoothstep(0.05, 0.42, R.y + (nMid.g - 0.5) * 0.1) * (0.35 + 0.65 * vLight.g);
-    vec3 bankC = BANK_REFL * (uAmbient * 0.9 + uSunColor * 0.12);
+    vec3 bankC = mix(BANK_REFL, vec3(0.15, 0.15, 0.145), tarn * 0.7) * (uAmbient * 0.9 + uSunColor * 0.12);
     vec3 refl = mix(bankC, skyGradient(R), open);
     refl = mix(refl, bankC, (1.0 - smoothstep(0.0, 0.35, rel)) * 0.45);
     float fres = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
@@ -417,6 +482,19 @@ void main() {
   float gold = max(ring, mark * inside);
   vec3 paint = vec3(1.0, 0.70, 0.085);
   c = mix(c, paint * (direct * 0.28 + ambient * 0.55 + 0.34 + 0.16 * uLZ.w), gold);
+
+  // --- the camp's drop zone: a dashed white circle, a red inner ring and a red cross laid out in the grass
+  if (uCamp.z > 0.0) {
+    vec2 qc = p - uCamp.xy;
+    float dc = length(qc), wc = 0.35 + dist * 0.004;
+    float dash = step(0.45, fract(atan(qc.y, qc.x) * 24.0 / 6.2832));
+    float white = smoothstep(wc, wc * 0.4, abs(dc - uCamp.z)) * dash;
+    float red = smoothstep(wc, wc * 0.4, abs(dc - uCamp.z * 0.45));
+    red = max(red, smoothstep(wc, wc * 0.4, min(abs(qc.x), abs(qc.y))) * step(dc, uCamp.z * 0.3));
+    vec3 lightC = direct * 0.3 + ambient * 0.6 + 0.3;
+    c = mix(c, vec3(0.85, 0.85, 0.82) * lightC, white);
+    c = mix(c, vec3(0.75, 0.07, 0.04) * lightC, red);
+  }
 
   float k; vec3 add;
   airTerms(vPos, k, add);
@@ -508,7 +586,12 @@ void main() {
   albedo *= (1.0 - 0.62 * smoothstep(0.72, 0.95, furrow)) * (0.82 + 0.36 * grain) * (0.86 + 0.28 * vShade.z);
   // moss and soot low on the trunk
   albedo = mix(albedo, albedo * vec3(0.5, 0.52, 0.42), (1.0 - smoothstep(0.0, 0.07, vBark.z)) * 0.6);
-  if (vShade.w > 0.5) {
+  if (abs(vShade.w) > 0.5 && vBark.w > 1.5) {
+    // a granite lintel (a log of kind 2; standing trunks carry their type here instead): grey stone, no bark
+    float lichen = texture(uNoise, vec2(vBark.x * 0.31, vBark.y * 0.11) + 0.4).g;
+    albedo = mix(vec3(0.15, 0.15, 0.155), vec3(0.27, 0.255, 0.23), smoothstep(0.3, 0.7, fibre)) * (0.78 + 0.44 * grain);
+    albedo = mix(albedo, vec3(0.06, 0.065, 0.06), smoothstep(0.6, 0.85, lichen) * 0.6);
+  } else if (vShade.w > 0.5) {
     // the broken end of a fallen log: growth rings in pale heartwood, darkened by weather
     float ring = smoothstep(0.35, 0.65, fract(vBark.x * 2.2 + 0.6 * fibre));
     albedo = mix(vec3(0.20, 0.12, 0.07), vec3(0.30, 0.19, 0.11), ring) * (0.75 + 0.5 * grain);
@@ -676,7 +759,10 @@ void main() {
   float a = aRing.x, t = aRing.y;
   float grow = 1.0 - smoothstep(0.8 * uReach, uReach, distance(iA.xz, uEye.xz));
   // a pine narrows towards its top; a sequoia hardly at all. Neither is quite round.
-  float rad = iB.y * grow * mix(1.0, 0.72 - 0.08 * t, iB.w) * (1.0 + 0.07 * sin(a * 3.0 + iA.w * 5.0)) * (1.0 + 0.1 * (1.0 - iB.w) * smoothstep(0.7, 1.0, -t));
+  float kind = min(iB.w, 1.0), stone = step(1.5, iB.w);
+  float rad = iB.y * grow * mix(1.0, 0.72 - 0.08 * t, kind) * (1.0 + 0.07 * sin(a * 3.0 + iA.w * 5.0)) * (1.0 + 0.1 * (1.0 - kind) * smoothstep(0.7, 1.0, -t));
+  // a stone lintel is squared off
+  rad *= mix(1.0, pow(pow(abs(cos(a)), 4.0) + pow(abs(sin(a)), 4.0), -0.25), stone);
   vec3 radial = across * cos(a) + up * sin(a);
   vec3 pos = iA.xyz + along * (t * iB.x * 0.5 * grow) + radial * rad * aRing.z;
   vNormal = aRing.w > 0.5 ? along * sign(t) : radial;
@@ -802,5 +888,197 @@ void main() {
   c *= uExposure;
   c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
   outColor = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+}
+`;
+
+// ---------------------------------------------------------------------------------------------
+// Rising air made visible: birds circling in each thermal, and seed fluff and insects carried up in it.
+
+export const BIRD_VS = HEAD + COMMON + `
+layout(location=0) in vec3 aWing;      // across the span (-1..1), along the body, share of the way out to the tip
+layout(location=4) in vec4 iA;         // the thermal's middle x, its foot y, z; radius of the circle
+layout(location=5) in vec4 iB;         // phase, direction of the turn, height above the foot, span
+uniform mat4 uViewProj;
+uniform float uTime;
+out vec4 vAir;
+out float vSun;
+void main() {
+  float dir = iB.y, a = iB.x + dir * uTime * 10.5 / iA.w;
+  vec3 centre = vec3(iA.x + cos(a) * iA.w, iA.y + iB.z + 2.5 * sin(uTime * 0.23 + iB.x * 3.0), iA.z + sin(a) * iA.w);
+  vec3 fwd = normalize(vec3(-sin(a), 0.0, cos(a)) * dir);
+  vec3 inward = normalize(vec3(iA.x - centre.x, 0.0, iA.z - centre.z));
+  vec3 up = normalize(vec3(0.0, 1.0, 0.0) + inward * 0.45);
+  vec3 right = normalize(cross(up, fwd));
+  // soaring birds hardly flap: now and then a few beats
+  float beat = smoothstep(0.8, 0.95, sin(uTime * 0.5 + iB.x * 7.0)) * sin(uTime * 13.0 + iB.x * 5.0);
+  float dist = distance(centre, uEye), span = iB.w * max(1.0, dist / 260.0);
+  float lift = aWing.z * (0.1 + 0.45 * beat);
+  vec3 pos = centre + (right * aWing.x + fwd * aWing.y + up * lift) * 0.5 * span;
+  vSun = max(dot(up, uSun), 0.0);
+  float k; vec3 add;
+  airTerms(pos, k, add);
+  vAir = vec4(add, k);
+  gl_Position = uViewProj * vec4(pos, 1.0);
+}
+`;
+
+export const BIRD_FS = HEAD + COMMON + `
+in vec4 vAir;
+in float vSun;
+out vec4 outColor;
+void main() {
+  vec3 c = vec3(0.035, 0.03, 0.028) * (uAmbient + uSunColor * 0.25 * vSun);
+  outColor = vec4(tonemap(c * vAir.a + vAir.rgb), 1.0);
+}
+`;
+
+export const MOTE_VS = HEAD + COMMON + `
+uniform mat4 uViewProj;
+uniform vec4 uThermal;                 // x, foot y, z, radius
+uniform float uTop;
+uniform float uTime;
+uniform float uPixels;                 // pixels across one radian of view, about
+out float vAlpha;
+out vec4 vAir;
+float hash(float n) { return fract(sin(n) * 43758.5453); }
+void main() {
+  float id = float(gl_VertexID);
+  float h1 = hash(id * 1.37 + 0.1), h2 = hash(id * 2.71 + 3.3), h3 = hash(id * 0.91 + 7.7), h4 = hash(id * 5.13 + 1.9);
+  float span = max(uTop - uThermal.y, 10.0);
+  float rise = fract(h3 + uTime * (1.6 + 1.6 * h4) / span);
+  float r = uThermal.w * 0.75 * sqrt(h1), a = h2 * 6.2832 + uTime * (0.05 + 0.08 * h4);
+  vec3 pos = vec3(uThermal.x + cos(a) * r, uThermal.y + 4.0 + rise * span, uThermal.z + sin(a) * r);
+  float d = distance(pos, uEye);
+  gl_PointSize = clamp(uPixels * 0.5 / d, 1.5, 6.0);
+  vAlpha = sin(rise * 3.1416) * smoothstep(3.0, 12.0, d) * (1.0 - smoothstep(500.0, 950.0, d)) * (0.45 + 0.55 * h4);
+  float k; vec3 add;
+  airTerms(pos, k, add);
+  vAir = vec4(add, k);
+  gl_Position = uViewProj * vec4(pos, 1.0);
+}
+`;
+
+export const MOTE_FS = HEAD + COMMON + `
+in float vAlpha;
+in vec4 vAir;
+out vec4 outColor;
+void main() {
+  float m = smoothstep(0.5, 0.15, length(gl_PointCoord - 0.5));
+  vec3 c = uSunColor * 0.5 + uAmbient * 0.6;
+  outColor = vec4(tonemap(c) * vAir.a * m * vAlpha * 0.8, 1.0);
+}
+`;
+
+// ---------------------------------------------------------------------------------------------
+// The camp (tents and a flag) and the supply packs: plain painted shapes.
+
+export const PROP_VS = HEAD + COMMON + `
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNormal;
+layout(location=2) in vec4 aColor;     // albedo; how far the cloth swings (0 fixed, 1 at a flag's free edge)
+layout(location=4) in vec4 iA;         // x, y, z, heading
+layout(location=5) in vec4 iB;         // tint (multiplies the albedo), tumble
+uniform mat4 uViewProj;
+uniform float uTime;
+out vec3 vNormal;
+out vec3 vAlbedo;
+out vec4 vAir;
+void main() {
+  vec3 q = aPos, n = aNormal;
+  q.x += aColor.w * 0.22 * sin(uTime * 6.0 - aPos.z * 2.6);
+  // a falling pack tumbles end over end
+  float ct = cos(iB.w), st = sin(iB.w);
+  q = vec3(q.x, q.y * ct - q.z * st, q.y * st + q.z * ct);
+  n = vec3(n.x, n.y * ct - n.z * st, n.y * st + n.z * ct);
+  float c = cos(iA.w), s = sin(iA.w);
+  vec3 pos = iA.xyz + vec3(q.x * c + q.z * s, q.y, -q.x * s + q.z * c);
+  vNormal = vec3(n.x * c + n.z * s, n.y, -n.x * s + n.z * c);
+  vAlbedo = aColor.rgb * iB.rgb;
+  float k; vec3 add;
+  airTerms(pos, k, add);
+  vAir = vec4(add, k);
+  gl_Position = uViewProj * vec4(pos, 1.0);
+}
+`;
+
+export const PROP_FS = HEAD + COMMON + `
+in vec3 vNormal;
+in vec3 vAlbedo;
+in vec4 vAir;
+out vec4 outColor;
+void main() {
+  vec3 N = normalize(vNormal);
+  if (!gl_FrontFacing) N = -N;
+  vec3 c = vAlbedo * (uSunColor * max(dot(N, uSun), 0.0) + uAmbient * (0.6 + 0.4 * N.y) + uSunColor * 0.06);
+  outColor = vec4(tonemap(c * vAir.a + vAir.rgb), 1.0);
+}
+`;
+
+// ---------------------------------------------------------------------------------------------
+// The ghost: the best flight so far, flown again as a pale glass glider with its pilot.
+
+export const GHOST_VS = HEAD + `
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNormal;
+layout(location=2) in vec3 aMat;
+uniform mat4 uViewProj;
+uniform vec3 uAt;                      // the ghost pilot's eye
+uniform vec3 uRight;
+uniform vec3 uUp;
+uniform vec3 uFwd;
+uniform vec3 uShift;                   // the control bar from the eye, in the glider's own frame
+out vec3 vNormal;
+out vec3 vPos;
+out float vMat;
+void main() {
+  vec3 l = aPos + uShift;
+  vPos = uAt + uRight * l.x + uUp * l.y + uFwd * l.z;
+  vNormal = uRight * aNormal.x + uUp * aNormal.y + uFwd * aNormal.z;
+  vMat = aMat.x;
+  gl_Position = uViewProj * vec4(vPos, 1.0);
+}
+`;
+
+export const GHOST_FS = HEAD + COMMON + `
+in vec3 vNormal;
+in vec3 vPos;
+in float vMat;
+uniform float uFade;
+out vec4 outColor;
+void main() {
+  vec3 N = normalize(vNormal), V = normalize(uEye - vPos);
+  float rim = 1.0 - abs(dot(N, V));
+  float sail = step(1.5, vMat) * step(vMat, 2.5);
+  vec3 c = vec3(0.62, 0.86, 1.0) * (uAmbient * 1.4 + uSunColor * 0.3);
+  float k; vec3 add;
+  airTerms(vPos, k, add);
+  float a = (mix(0.7, 0.5, sail) + 0.3 * rim * rim) * uFade * mix(0.4, 1.0, k);
+  outColor = vec4(tonemap(c * k + add), a);
+}
+`;
+
+// A soft light around the ghost, so it can be picked out whichever way its wing is turned.
+export const GLOW_VS = HEAD + COMMON + `
+uniform mat4 uViewProj;
+uniform vec3 uAt;
+uniform float uPixels;
+uniform float uFade;
+out float vAlpha;
+void main() {
+  float d = distance(uAt, uEye), k; vec3 add;
+  airTerms(uAt, k, add);
+  gl_PointSize = clamp(uPixels * 7.0 / d, 10.0, 150.0);
+  vAlpha = uFade * k;
+  gl_Position = uViewProj * vec4(uAt, 1.0);
+}
+`;
+
+export const GLOW_FS = HEAD + COMMON + `
+in float vAlpha;
+out vec4 outColor;
+void main() {
+  vec2 q = gl_PointCoord - 0.5;
+  float m = exp(-dot(q, q) * 22.0) - exp(-5.5);
+  outColor = vec4(vec3(0.42, 0.6, 0.75) * max(m, 0.0) * vAlpha * 0.6, 1.0);
 }
 `;

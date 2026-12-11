@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
-import { LEVELS, TUTORIAL, GLIDER, LIMITS, SCORE, TREE_STRIDE, ROCK_STRIDE, LOG_STRIDE, PLANT_STRIDE, PLANT_KINDS, clamp, buildWorld, createFlight, launch, stepFlight, scoreLanding } from '../glide/engine.mjs';
-import { createPilot, pilotInput } from '../glide/pilot.mjs';
+import { LEVELS, TUTORIAL, GLIDER, LIMITS, SCORE, THERMAL, TREE_STRIDE, ROCK_STRIDE, LOG_STRIDE, PLANT_STRIDE, PLANT_KINDS, clamp, buildWorld, createFlight, launch, stepFlight, scoreLanding, lakeDistance } from '../glide/engine.mjs';
+import { createPilot, pilotInput, packLanding } from '../glide/pilot.mjs';
+import { createRecorder, record, encodeGhost, decodeGhost, ghostAt } from '../glide/ghost.mjs';
 import { LESSON_STEPS, APPROACH_AT, createLesson, stepLesson, approachAdvice } from '../glide/lesson.mjs';
 import { COPY, LANGUAGES, translate, pickLanguage } from '../glide/copy.mjs';
 import { languageCodes } from '../language-url.mjs';
@@ -65,12 +66,18 @@ function touch({ world = field(), inside = true, v = GLIDER.vBrake, vy = -2.4, b
 
 const firstUpset = events => events.find(e => e.type === 'upset')?.cause;
 
+// The first chapter is the original five levels; the second, the high valley, is checked further down.
+const FIRST = LEVELS.filter(L => L.chapter === 1), HIGH = LEVELS.filter(L => L.chapter === 2);
+const sameChapter = i => i > 0 && LEVELS[i - 1].chapter === LEVELS[i].chapter;
+
 test('five levels, each harder in the ways the brief lists', () => {
-  assert.equal(LEVELS.length, 5);
+  assert.equal(FIRST.length, 5);
+  assert.deepEqual(LEVELS.map(L => L.chapter), [1, 1, 1, 1, 1, 2, 2, 2]);
   assert.equal(LEVELS[0].course, 550);
   for (const i of [1, 2]) assert.ok(Math.abs(LEVELS[i].course - 1000) <= 100, `level ${i + 1} is about 1000 m`);
   assert.equal(LEVELS[4].course, 1900);
   for (let i = 1; i < LEVELS.length; i++) {
+    if (!sameChapter(i)) continue;
     const a = LEVELS[i - 1], b = LEVELS[i];
     assert.ok(b.course > a.course, `level ${b.id} is longer`);
     assert.ok(b.drop > a.drop, `level ${b.id} starts higher`);
@@ -78,8 +85,8 @@ test('five levels, each harder in the ways the brief lists', () => {
     assert.ok(b.density > a.density, `level ${b.id} has denser forest`);
     assert.ok(b.star3 > a.star3 && b.star2 > a.star2);
   }
-  for (const level of LEVELS.slice(0, 3)) assert.equal(level.wind, null, `level ${level.id} is calm`);
-  for (const level of LEVELS.slice(3)) {
+  for (const level of FIRST.slice(0, 3)) assert.equal(level.wind, null, `level ${level.id} is calm`);
+  for (const level of FIRST.slice(3)) {
     assert.ok(level.wind.cross > 0 && level.wind.gust > 0, `level ${level.id} has a crosswind and gusts`);
     assert.ok(level.wind.from >= 0.4 && level.wind.from < 0.7, `level ${level.id}: the wind arrives in the later part`);
   }
@@ -101,7 +108,7 @@ test('each generated canyon matches its level card', () => {
     }
     assert.ok(Math.abs(world.heightAt(lz.x, lz.z)) < 0.05);
     assert.equal(world.riverAt(lz.x, lz.z), false, 'the ring is on dry ground');
-    if (i) assert.ok(world.treeCount > worlds[i - 1].treeCount, `level ${level.id} has more trees`);
+    if (sameChapter(i)) assert.ok(world.treeCount > worlds[i - 1].treeCount, `level ${level.id} has more trees`);
     // every tree stands on the ground and none inside the ring
     for (let t = 0; t < world.treeCount; t++) {
       const o = t * TREE_STRIDE, x = world.trees[o], z = world.trees[o + 2];
@@ -125,21 +132,25 @@ test('boulders, fallen logs and undergrowth lie on the ground and keep clear of 
   worlds.forEach((world, i) => {
     const level = LEVELS[i], { lz, line } = world, at = `level ${level.id}`;
     assert.ok(world.rockCount > 1000 && world.plantCount > 10000 && world.logCount > 10, `${at}: ${world.rockCount} boulders, ${world.logCount} logs, ${world.plantCount} plants`);
-    if (i) assert.ok(world.logCount > worlds[i - 1].logCount, `${at}: more logs in a denser forest`);
+    if (sameChapter(i)) assert.ok(world.logCount > worlds[i - 1].logCount, `${at}: more logs in a denser forest`);
     const clearOfRing = (x, z, r, what) => assert.ok(Math.hypot(x - lz.x, z - lz.z) > lz.r + 40 + r, `${at}: ${what} on the way into the ring`);
     const clearOfLaunch = (x, z, what) => assert.ok(Math.hypot(x, z) > 55, `${at}: ${what} at the launch`);
     // where the planned line runs within 28 m of the ground, nothing solid lies across it
+    // the stone gates stand at the line's edges on purpose: their own check is with the gates further down
+    const gate = (x, z, r) => (world.arches || []).some(a => Math.hypot(x - a.x, z - a.z) < a.half + r + 3);
     const clearOfLine = (x, z, r, what) => {
-      if (z < world.derived.zH || line.y(z) - world.heightAt(line.x(z), z) >= 28) return;
+      if (z < world.derived.zH || line.y(z) - world.heightAt(line.x(z), z) >= 28 || gate(x, z, r)) return;
       assert.ok(Math.abs(x - line.x(z)) > line.half(z) + r + 4, `${at}: ${what} on the open line at z ${z.toFixed(0)}`);
     };
     for (let k = 0; k < world.rockCount; k++) {
       const o = k * ROCK_STRIDE, [x, base, z, , r, height] = world.rocks.subarray(o, o + ROCK_STRIDE), ground = world.heightAt(x, z);
+      if (gate(x, z, r)) continue; // a gate tower's stones stand on one another
       assert.ok(base <= ground + 0.05 && base + height > ground + 0.1, `${at}: boulder ${k} sits on the ground`);
       clearOfRing(x, z, r, 'a boulder'); clearOfLaunch(x, z, 'a boulder'); clearOfLine(x, z, r, 'a boulder');
     }
     for (let k = 0; k < world.logCount; k++) {
-      const o = k * LOG_STRIDE, [x, y, z, yaw, length, radius, pitch] = world.logs.subarray(o, o + LOG_STRIDE);
+      const o = k * LOG_STRIDE, [x, y, z, yaw, length, radius, pitch, kind] = world.logs.subarray(o, o + LOG_STRIDE);
+      if (kind === 2) { assert.ok(gate(x, z, 0), `${at}: a stone beam away from a gate`); continue; }
       for (let u = -0.5; u <= 0.5; u += 0.125) {
         const flat = Math.cos(pitch) * length * u, px = x + Math.cos(yaw) * flat, pz = z + Math.sin(yaw) * flat, py = y + Math.sin(pitch) * length * u, ground = world.heightAt(px, pz);
         assert.ok(py - radius - ground < 0.6 && ground - (py - radius) < 1.4 * radius, `${at}: log ${k} lies on the ground`);
@@ -298,7 +309,7 @@ test('trees: a hit ends the flight, a close pass scores, and closer scores more'
 test('a landing is scored on height in hand, speed control and near misses', () => {
   const level = LEVELS[0];
   const base = scoreLanding(level, { gateHeight: SCORE.heightFloor, nearPoints: 0 }, { speed: LIMITS.touchSpeed, sink: LIMITS.touchSink });
-  assert.deepEqual(base, { landing: 500, height: 0, speed: 0, near: 0, total: 500, stars: 1 });
+  assert.deepEqual(base, { landing: 500, height: 0, speed: 0, near: 0, drop: 0, route: 0, total: 500, stars: 1 });
   const high = scoreLanding(level, { gateHeight: SCORE.heightFloor + 40, nearPoints: 0 }, { speed: LIMITS.touchSpeed, sink: LIMITS.touchSink });
   assert.equal(high.height, 40 * SCORE.heightPerMetre);
   assert.equal(scoreLanding(level, { gateHeight: 900, nearPoints: 0 }, { speed: LIMITS.touchSpeed, sink: LIMITS.touchSink }).height, SCORE.heightMax);
@@ -322,7 +333,9 @@ test('every level can be landed with nothing but steering and the brake', () => 
     assert.ok(r && r.success, `level ${i + 1}: ${r ? r.reason : 'still flying'}`);
     assert.ok(r.distance <= world.lz.r && r.speed <= LIMITS.touchSpeed && r.sink <= LIMITS.touchSink);
     assert.equal(s.stats.upsets, 0);
-    assert.ok(Math.abs(s.stats.distance - LEVELS[i].course) / LEVELS[i].course < 0.2, `level ${i + 1}: flew ${s.stats.distance.toFixed(0)} m`);
+    // in the high valley the circles in the thermals add to the distance flown
+    if (LEVELS[i].thermals) assert.ok(s.stats.distance > LEVELS[i].course && s.stats.thermals >= LEVELS[i].thermals.length, `level ${i + 1}: flew ${s.stats.distance.toFixed(0)} m`);
+    else assert.ok(Math.abs(s.stats.distance - LEVELS[i].course) / LEVELS[i].course < 0.2, `level ${i + 1}: flew ${s.stats.distance.toFixed(0)} m`);
     totals.push(r.score.total);
   });
   // flying closer to the gate trees pays
@@ -345,8 +358,8 @@ test('flying on with no hands ends against the canyon, and the reason is named',
 test('levels four and five add a crosswind with gusts in the later part only', () => {
   const sample = (world, zFraction, agl, t) => { const z = world.level.course * zFraction; return world.wind(world.river.cx(z), z, agl, t); };
   const strength = w => Math.hypot(w[0], w[1]) + w[2];
-  for (const world of worlds.slice(0, 3)) for (const f of [0.1, 0.5, 0.9]) assert.equal(strength(sample(world, f, 60, 12)), 0);
-  for (const world of worlds.slice(3)) {
+  for (const world of worlds.filter(w => !w.level.wind)) for (const f of [0.1, 0.5, 0.9]) assert.equal(strength(sample(world, f, 60, 12)), 0);
+  for (const world of worlds.filter(w => w.level.wind)) {
     const spec = world.level.wind;
     assert.equal(strength(sample(world, 0.15, 60, 12)), 0, 'calm at the start');
     let least = Infinity, most = 0, gusts = 0;
@@ -532,7 +545,7 @@ test('the page has the controls the brief asks for and loads nothing from elsewh
     for (const [code] of LANGUAGES) assert.equal(typeof translate(code, key), 'string', `${code}: ${key}`);
   }
   for (const id of ['view', 'hud', 'vHeight', 'vAgl', 'vSpeed', 'vSink', 'vDistance', 'marker', 'wind', 'popups', 'pauseButton',
-    'touchLeft', 'touchRight', 'touchBrake', 'levelList', 'lessonButton', 'lessonBadge', 'language', 'soundButton',
+    'touchLeft', 'touchRight', 'touchBrake', 'touchDrop', 'levelList', 'lessonButton', 'lessonBadge', 'language', 'soundButton', 'ghostButton', 'pauseGhostButton', 'tasks', 'aux',
     'resumeButton', 'restartButton', 'pauseMenuButton', 'againButton', 'nextButton', 'resultMenuButton', 'resultTitle', 'resultDetail', 'resultStats']) {
     assert.ok(d.getElementById(id), `#${id}`);
   }
@@ -545,7 +558,7 @@ test('the page has the controls the brief asks for and loads nothing from elsewh
   for (const el of d.querySelectorAll('[src], link[href]')) assert.doesNotMatch(el.getAttribute('src') || el.getAttribute('href'), /^(?:[a-z]+:)?\/\//i);
   assert.equal(d.querySelectorAll('audio, video, iframe, img[src^="http"]').length, 0);
   const files = readdirSync(folder);
-  assert.deepEqual(files.sort(), ['app.mjs', 'audio.mjs', 'copy.mjs', 'engine.mjs', 'icon.svg', 'index.html', 'lesson.mjs', 'pilot.mjs', 'render.mjs', 'shaders.mjs', 'style.css']);
+  assert.deepEqual(files.sort(), ['app.mjs', 'audio.mjs', 'copy.mjs', 'engine.mjs', 'ghost.mjs', 'icon.svg', 'index.html', 'lesson.mjs', 'pilot.mjs', 'render.mjs', 'shaders.mjs', 'style.css']);
   for (const file of files) {
     const text = readFileSync(new URL(file, folder), 'utf8');
     assert.doesNotMatch(text, /speechSynthesis|SpeechSynthesisUtterance|new Audio\(|\.(?:mp3|ogg|wav|m4a)\b/, `${file}: no voice and no recordings`);
@@ -592,4 +605,170 @@ test('no sound is made before the first tap or key press', async () => {
   } finally {
     delete globalThis.window;
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Chapter two, the high valley: thermals, a supply drop, stone gates, a tarn past the ring, and the ghost.
+
+const highWorlds = worlds.filter(w => w.level.chapter === 2);
+
+test('the high valley opens from the first chapter, one level after another', () => {
+  assert.equal(HIGH.length, 3);
+  assert.deepEqual(HIGH.map(L => L.after), [3, 6, 7]);
+  for (const L of HIGH) {
+    assert.equal(L.biome, 'alpine');
+    assert.ok(L.thermals.length >= 2 && L.lake, `level ${L.id}: thermals and a tarn`);
+    assert.equal(L.gates, 0, `level ${L.id}: no gate trees; the rising air is the task`);
+  }
+  assert.ok(!HIGH[0].drops && !HIGH[0].route, 'the first level is thermals only');
+  assert.equal(HIGH[1].drops.length, 1);
+  assert.ok(HIGH[2].route.count === 6 && HIGH[2].wind, 'the last adds the gates and a crosswind');
+  for (const [code] of LANGUAGES) {
+    assert.equal(COPY[code].levels.length, LEVELS.length, code);
+    assert.equal(COPY[code].chapters.length, 2, code);
+    for (const L of HIGH) assert.equal(typeof translate(code, 'intro.' + L.key), 'string', `${code}: intro.${L.key}`);
+  }
+});
+
+test('a thermal lifts in its core, sinks round its edge, stops at its top, and the forest keeps out of it', () => {
+  for (const world of highWorlds) {
+    const at = `level ${world.level.id}`;
+    for (const th of world.thermals) {
+      const mid = (th.base + th.top) / 2 - 10;
+      assert.ok(world.liftAt(th.x, mid, th.z, 10) > THERMAL.strength * 0.8, `${at}: strong in the core`);
+      assert.ok(world.liftAt(th.x + th.r * 0.5, mid, th.z, 10) > 2, `${at}: still rising halfway out`);
+      assert.ok(world.liftAt(th.x + th.r * 1.2, mid, th.z, 10) < 0, `${at}: sinking just outside`);
+      assert.equal(world.liftAt(th.x + th.r * 2, mid, th.z, 10), 0, `${at}: still air further out`);
+      assert.equal(world.liftAt(th.x, th.top + 8, th.z, 10), 0, `${at}: nothing above the top`);
+      for (let t = 0; t < world.treeCount; t++) {
+        const o = t * TREE_STRIDE;
+        assert.ok(Math.hypot(world.trees[o] - th.x, world.trees[o + 2] - th.z) > 0.9 * th.r, `${at}: tree ${t} stands in a thermal`);
+      }
+    }
+  }
+});
+
+test('in the high valley a straight glide comes down short: the ring is reached only by climbing', () => {
+  for (const world of highWorlds) {
+    const pilot = createPilot(world);
+    pilot.thermals.length = 0;                  // follows the line, never circles
+    const { s } = fly(world, f => pilotInput(world, f, pilot, STEP), { seconds: 400 });
+    assert.equal(s.result.success, false, `level ${world.level.id} was landed without climbing`);
+    assert.ok(Math.hypot(s.x - world.lz.x, s.z - world.lz.z) > 250, `level ${world.level.id}: came down ${Math.round(s.result.distance)} m from the ring`);
+  }
+});
+
+test('the autopilot climbs in every thermal, drops the pack on the camp, flies every gate and lands', () => {
+  for (const world of highWorlds) {
+    const L = world.level, pilot = createPilot(world), at = `level ${L.id}`;
+    const { s, events } = fly(world, f => pilotInput(world, f, pilot, STEP), { seconds: 500 });
+    assert.ok(s.result.success, `${at}: ${s.result.reason}`);
+    assert.equal(s.stats.upsets, 0, `${at}: no upsets while circling`);
+    assert.ok(s.stats.climbed > 50, `${at}: climbed ${s.stats.climbed.toFixed(0)} m`);
+    assert.equal(new Set(events.filter(e => e.type === 'lift').map(e => e.index)).size, L.thermals.length, `${at}: used every thermal`);
+    if (L.drops) {
+      assert.equal(s.cargo, 0);
+      assert.ok(s.result.score.drop >= 300 && s.result.score.drop === s.stats.dropPoints, `${at}: drop scored ${s.result.score.drop}`);
+    }
+    if (L.route) {
+      assert.equal(s.stats.arches, L.route.count, `${at}: flew ${s.stats.arches} gates`);
+      assert.equal(s.result.score.route, L.route.count * SCORE.gate);
+    }
+    // the stars are earned beyond what the autopilot does
+    assert.equal(s.result.score.stars, 1, `${at}: ${s.result.score.total} is one star`);
+    assert.ok(L.star2 > s.result.score.total && L.star3 > L.star2);
+  }
+});
+
+test('a supply pack falls where its fall predicts, and scores on how close it lands', () => {
+  const world = highWorlds[1], camp = world.camps[0];
+  // let go from about 40 m up, some way short of the camp, flying straight at it
+  let predicted = null;
+  const { events } = fly(world, f => ({ steer: 0, brake: 0, pitch: 0, drop: f.t > 0.5 && f.t < 0.6 }), {
+    seconds: 12,
+    prepare(f) {
+      f.x = camp.x; f.z = camp.z - 60; f.y = camp.y + 40; f.psi = 0; f.v = 14; f.vy = -1.5; f.gvx = 0; f.gvz = 14;
+    }
+  });
+  const pack = events.find(e => e.type === 'pack'), drop = events.find(e => e.type === 'drop');
+  assert.ok(drop && pack, 'dropped and landed');
+  assert.equal(events.filter(e => e.type === 'drop').length, 1, 'one pack, once');
+  const expect = pack.distance <= SCORE.dropReach ? Math.round((SCORE.dropMin + (SCORE.dropMax - SCORE.dropMin) * (1 - pack.distance / SCORE.dropReach)) / 10) * 10 : 0;
+  assert.equal(pack.points, expect);
+  // the prediction the autopilot aims with agrees with the flight
+  const s = createFlight(world);
+  launch(s);
+  Object.assign(s, { x: camp.x, z: camp.z - 60, y: camp.y + 40, psi: 0, v: 14, vy: -1.5, gvx: 0, gvz: 14 });
+  predicted = packLanding(world, s);
+  assert.ok(predicted.z > s.z + 20 && predicted.z < s.z + 80, `a pack carries forward: ${Math.round(predicted.z - s.z)} m`);
+  // into the tarn: wet, and nothing
+  const lake = world.lake, wet = fly(world, f => ({ steer: 0, brake: 0, pitch: 0, drop: f.t > 0.2 && f.t < 0.3 }), {
+    seconds: 8, prepare(f) { f.x = lake.x + 0.4 * lake.rx; f.z = lake.z - 20; f.y = lake.level + 30; f.psi = 0; f.v = 14; f.vy = 0; f.gvx = 0; f.gvz = 14; }
+  }).events.find(e => e.type === 'pack');
+  assert.ok(wet && wet.wet && wet.points === 0, 'a pack in the water scores nothing');
+});
+
+test('a stone gate counts when flown between its towers and under its beam, and costs points when passed by', () => {
+  const world = highWorlds[2], a = world.arches[0], fx = Math.sin(a.yaw), fz = Math.cos(a.yaw);
+  const pass = side => fly(world, { steer: 0, brake: 0, pitch: 0 }, {
+    seconds: 4,
+    prepare(f) {
+      f.x = a.x - fx * 25 + fz * side; f.z = a.z - fz * 25 - fx * side; f.y = (a.bottom + a.top) / 2 + 1; f.psi = a.yaw; f.v = 14; f.vy = 0;
+    }
+  }).events.find(e => e.type === 'arch');
+  const through = pass(0), beside = pass(a.half + 15);
+  assert.ok(through && through.through && through.points === SCORE.gate, 'through the middle');
+  assert.ok(beside && !beside.through && beside.points === SCORE.gateMissed, 'beside it');
+  assert.ok(a.top - a.bottom > 12 && a.half >= 6.5, 'room to fly it');
+  // each tower is a column of stones from the ground up to the beam, and the beam spans both
+  for (const g of world.arches) {
+    const near = [];
+    for (let k = 0; k < world.rockCount; k++) {
+      const o = k * ROCK_STRIDE, [x, base, z, , r, height] = world.rocks.subarray(o, o + ROCK_STRIDE);
+      if (Math.hypot(x - g.x, z - g.z) < g.half + r + 3) near.push({ side: Math.sign((x - g.x) * Math.cos(g.yaw) - (z - g.z) * Math.sin(g.yaw)), base, top: base + height, ground: world.heightAt(x, z) });
+    }
+    for (const side of [-1, 1]) {
+      const column = near.filter(n => n.side === side).sort((p, q) => p.base - q.base);
+      assert.ok(column.length >= 2, `gate ${g.index}: a tower on each side`);
+      assert.ok(column[0].base <= column[0].ground + 0.05, `gate ${g.index}: the tower stands on the ground`);
+      column.slice(1).forEach((n, k) => assert.ok(n.base <= column[k].top + 0.05, `gate ${g.index}: a stone floats in the tower`));
+      assert.ok(column.at(-1).top >= g.top, `gate ${g.index}: the tower reaches the beam`);
+    }
+  }
+  // missed gates take points off the route, never off the landing
+  const score = scoreLanding(world.level, { gateHeight: 0, nearPoints: 0, routePoints: -300, dropPoints: 0 }, { speed: LIMITS.touchSpeed, sink: LIMITS.touchSink });
+  assert.equal(score.route, 0);
+  assert.equal(score.total, SCORE.landing);
+});
+
+test('past each ring in the high valley lies a tarn, and coming down in it ends the flight', () => {
+  for (const world of highWorlds) {
+    const { lz, lake } = world, at = `level ${world.level.id}`;
+    assert.ok(lakeDistance(lake, lz.x, lz.z) > 20 + lz.r, `${at}: the ring is clear of the water`);
+    assert.ok(lake.z > lz.z, `${at}: the tarn is beyond the ring`);
+    assert.ok(world.lakeAt(lake.x + 0.4 * lake.rx, lake.z) && !world.lakeAt(lz.x, lz.z));
+    assert.ok(Math.abs(world.heightAt(lake.x + 0.4 * lake.rx, lake.z) - lake.level) < 0.05, `${at}: still water is level`);
+  }
+  const world = highWorlds[0], lake = world.lake, x = lake.x + 0.4 * lake.rx;
+  assert.equal(world.riverAt(x, lake.z), false);
+  const { s } = fly(world, { brake: 1, steer: 0, pitch: 0 }, {
+    seconds: 5, prepare(f) { f.x = x; f.z = lake.z; f.y = lake.level + GLIDER.feet + 0.15; f.v = GLIDER.vBrake; f.vy = -1; f.brake = 1; f.psi = 0; }
+  });
+  assert.equal(s.result.reason, 'lake');
+  for (const [code] of LANGUAGES) assert.equal(typeof COPY[code].reason.lake, 'string');
+});
+
+test('the ghost keeps a flight small and flies it again where it went', () => {
+  const world = worlds[1], pilot = createPilot(world), rec = createRecorder(), truth = [];
+  const { s } = fly(world, f => { record(rec, f); if (Math.round(f.t * 120) % 37 === 0) truth.push({ t: f.t, x: f.x, y: f.y, z: f.z }); return pilotInput(world, f, pilot, STEP); }, { seconds: 400 });
+  assert.ok(s.result.success);
+  const text = encodeGhost(rec), ghost = decodeGhost(text);
+  assert.ok(text.length < 16 * s.t * 8, `${text.length} characters for ${s.t.toFixed(0)} s`);
+  assert.equal(ghost.samples.length, rec.samples.length);
+  for (const p of truth) {
+    const g = ghostAt(ghost, p.t);
+    assert.ok(Math.hypot(g.x - p.x, g.y - p.y, g.z - p.z) < 0.3, `at ${p.t.toFixed(1)} s the ghost is off by ${Math.hypot(g.x - p.x, g.y - p.y, g.z - p.z).toFixed(2)} m`);
+  }
+  assert.equal(ghostAt(ghost, 1e6).done, true);
+  for (const junk of [null, '', 'x', '9:8:1,2,3,4,5,6', '1:8:1,2,3', '1:8:zz,!,3,4,5,6']) assert.equal(decodeGhost(junk), null, String(junk));
 });

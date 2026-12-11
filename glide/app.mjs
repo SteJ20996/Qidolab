@@ -3,6 +3,7 @@
 import { LEVELS, TUTORIAL, GLIDER, LIMITS, DEG, G, clamp, smoothstep, buildWorld, createFlight, launch, stepFlight } from './engine.mjs';
 import { createPilot, pilotInput } from './pilot.mjs';
 import { createLesson, stepLesson } from './lesson.mjs';
+import { createRecorder, record, encodeGhost, decodeGhost, ghostAt } from './ghost.mjs';
 import { createRenderer } from './render.mjs';
 import { createAudio } from './audio.mjs';
 import { LANGUAGES, translate, pickLanguage } from './copy.mjs';
@@ -10,7 +11,7 @@ import { syncLanguageURL } from '../language-url.mjs';
 
 const $ = id => document.getElementById(id);
 const STEP = 1 / 120;
-const STORE = 'qidolab-glide-v1', LOCALE = 'quidence-locale-v1';
+const STORE = 'qidolab-glide-v1', LOCALE = 'quidence-locale-v1', GHOSTS = 'qidolab-glide-ghost-v1';
 const DRAG_FULL = 110;                       // pixels of sideways drag for full steering
 const KMH = 3.6, TOUCH_KMH = Math.round(LIMITS.touchSpeed * KMH);
 const BAR_FROM = 6, BAR_TO = 31;             // m/s at the two ends of the speed bar
@@ -26,8 +27,11 @@ const view = $('view'), hud = $('hud'), menu = $('menu'), touchBox = $('touch'),
 
 const stored = key => { try { return localStorage.getItem(key); } catch { return null; } };
 
+// The first chapter opens one level at a time; each later level names the one that opens it (`after`).
+const FIRST_CHAPTER = LEVELS.filter(L => L.chapter === 1).length;
+
 function readSave() {
-  const blank = { unlocked: 1, best: {}, sound: true, lesson: false };
+  const blank = { unlocked: 1, best: {}, sound: true, lesson: false, ghost: true };
   try {
     const raw = JSON.parse(stored(STORE) || 'null');
     if (!raw || typeof raw !== 'object') return blank;
@@ -36,14 +40,25 @@ function readSave() {
       const b = raw.best?.[L.id];
       if (b && Number.isFinite(b.score)) best[L.id] = { score: Math.round(b.score), stars: clamp(b.stars | 0, 1, 3) };
     }
-    return { unlocked: clamp(raw.unlocked | 0, 1, LEVELS.length), best, sound: raw.sound !== false, lesson: raw.lesson === true };
+    return { unlocked: clamp(raw.unlocked | 0, 1, FIRST_CHAPTER), best, sound: raw.sound !== false, lesson: raw.lesson === true, ghost: raw.ghost !== false };
   } catch { return blank; }
 }
 const save = readSave();
 const writeSave = () => { try { localStorage.setItem(STORE, JSON.stringify(save)); } catch { /* private mode: play on without saving */ } };
 const LESSON = -1;                                              // the tutorial flight: always open, before level 1
 const courseAt = index => (index === LESSON ? TUTORIAL : LEVELS[index]);
-const isOpen = index => index === LESSON || ALL_OPEN || index < save.unlocked;
+const isOpen = index => {
+  if (index === LESSON || ALL_OPEN) return true;
+  const L = LEVELS[index];
+  return L.after ? !!save.best[L.after] : index < save.unlocked;
+};
+
+// The best flight on each level, to fly again as the ghost. Kept apart from the progress: it is much larger.
+function readGhosts() {
+  try { const raw = JSON.parse(stored(GHOSTS) || 'null'); return raw && typeof raw === 'object' ? raw : {}; } catch { return {}; }
+}
+const ghosts = readGhosts();
+const writeGhosts = () => { try { localStorage.setItem(GHOSTS, JSON.stringify(ghosts)); } catch { /* full or private: the ghost is not kept */ } };
 const novice = () => Object.keys(save.best).length === 0;      // has not landed yet
 
 // ---------------------------------------------------------------------------------------------
@@ -70,10 +85,12 @@ function stars(count) {
 }
 
 function paintSound() {
-  const text = `${t('sound')}${chinese() ? '：' : ': '}${t(save.sound ? 'soundOn' : 'soundOff')}`;
-  for (const id of ['soundButton', 'pauseSoundButton']) {
-    $(id).textContent = text;
-    $(id).setAttribute('aria-pressed', String(save.sound));
+  for (const [key, on, ids] of [['sound', save.sound, ['soundButton', 'pauseSoundButton']], ['ghost', save.ghost, ['ghostButton', 'pauseGhostButton']]]) {
+    const text = `${t(key)}${chinese() ? '：' : ': '}${t(on ? 'soundOn' : 'soundOff')}`;
+    for (const id of ids) {
+      $(id).textContent = text;
+      $(id).setAttribute('aria-pressed', String(on));
+    }
   }
 }
 
@@ -81,6 +98,11 @@ function renderLevels() {
   const list = $('levelList'), names = t('levels');
   list.textContent = '';
   LEVELS.forEach((L, index) => {
+    if (index === 0 || L.chapter !== LEVELS[index - 1].chapter) {
+      const head = el('li', 'chapter');
+      head.append(el('span', 'chapter-name', t('chapters')[L.chapter - 1]), el('span', 'chapter-about', t('chapterAbout')[L.chapter - 1]));
+      list.append(head);
+    }
     const open = isOpen(index), best = save.best[L.id];
     const card = el('button', 'level-card');
     card.type = 'button';
@@ -92,7 +114,10 @@ function renderLevels() {
     const meta = el('span', 'level-meta');
     const facts = open
       ? [t('course', { m: L.course }), t('drop', { m: L.drop }), t('ring', { m: L.lzRadius * 2 }), t(L.wind ? 'windy' : 'calm')]
-      : [t('locked')];
+      : [L.after ? t('lockedAfter', { n: L.after }) : t('locked')];
+    if (open && L.thermals) facts.splice(3, 0, t('lifts', { n: L.thermals.length }));
+    if (open && L.drops) facts.splice(4, 0, t('camps', { n: L.drops.length }));
+    if (open && L.route) facts.splice(4, 0, t('gates', { n: L.route.count }));
     for (const fact of facts) meta.append(el('span', '', fact));
     card.append(el('span', 'level-number', String(L.id)), el('span', 'level-name', names[index][0]), record, el('span', 'level-text', names[index][1]), meta);
     const item = el('li');
@@ -111,6 +136,7 @@ function paintLesson() {
 }
 
 function applyLanguage() {
+  shown.clear();
   document.documentElement.lang = language;
   document.title = t('pageTitle');
   const description = document.querySelector('meta[name="description"]');
@@ -147,10 +173,14 @@ const game = {
   lesson: null,            // the tutorial's progress, in the tutorial flight only
   said: '',
   demo: null,              // the fly-through behind the menu
-  resultAt: 0, pausedAt: 0
+  resultAt: 0, pausedAt: 0,
+  ghost: null,             // the best flight on this level, flown again
+  recorder: null,          // this flight, kept in case it is the new best
+  topped: new Set()        // thermals climbed to the top on this flight
 };
-const input = { steer: 0, pitch: 0, brake: 0 };
-const keys = new Set(), pad = { left: false, right: false, brake: false }, drag = { id: null, x0: 0, dx: 0 };
+const input = { steer: 0, pitch: 0, brake: 0, drop: false };
+const keys = new Set(), pad = { left: false, right: false, brake: false, drop: false }, drag = { id: null, x0: 0, dx: 0 };
+const ghostPose = {};
 const debug = { autopilot: false, warp: 1, daring: 0 };
 let touchMode = matchMedia('(pointer: coarse)').matches;
 let dirty = true, last = performance.now(), hudClock = 0;
@@ -236,6 +266,7 @@ function show(mode) {
   hud.hidden = !(mode === 'ready' || mode === 'fly' || mode === 'over');
   touchBox.hidden = !(touchMode && (mode === 'ready' || mode === 'fly'));
   marker.hidden = !(mode === 'ready' || mode === 'fly');
+  if (marker.hidden) $('aux').hidden = true;
   document.body.dataset.mode = mode;
   pace.skip = Math.max(pace.skip, 20);
   dirty = true;
@@ -302,7 +333,8 @@ function releaseControls() {
   keys.clear();
   pad.left = pad.right = pad.brake = false;
   drag.id = null; drag.dx = 0;
-  for (const id of ['touchLeft', 'touchRight', 'touchBrake']) $(id).classList.remove('down');
+  pad.drop = false;
+  for (const id of ['touchLeft', 'touchRight', 'touchBrake', 'touchDrop']) $(id).classList.remove('down');
 }
 
 function startDemo() {
@@ -358,6 +390,9 @@ function beginFlight(auto) {
   game.auto = auto ? 0.7 : 0;
   game.lesson = game.level === LESSON ? createLesson() : null;
   game.said = '';
+  game.recorder = game.level === LESSON ? null : createRecorder();
+  game.ghost = game.level === LESSON ? null : decodeGhost(ghosts[courseAt(game.level).id]);
+  game.topped = new Set();
   cue([]);
   input.steer = input.pitch = input.brake = 0;
   drag.id = null; drag.dx = 0;
@@ -367,10 +402,22 @@ function beginFlight(auto) {
   show('ready');
   if (auto) setPrompt('');
   else if (game.lesson) setPrompt(t(touchMode ? 'launchTouch' : 'launch'), t('lesson.ready'), '');
-  else setPrompt(t(touchMode ? 'launchTouch' : 'launch'), t(touchMode ? 'hintTouch' : 'hintKeys'), novice() ? t('goal') : '');
+  else setPrompt(t(touchMode ? 'launchTouch' : 'launch'), keyHint(), intro() || (novice() ? t('goal') : ''));
+  $('touchDrop').hidden = !game.s.cargo;
   paintHud(true);
   document.activeElement?.blur?.();
   last = performance.now();
+}
+
+// The keys for this level, with the drop key where there is a pack to drop.
+function keyHint() {
+  const base = t(touchMode ? 'hintTouch' : 'hintKeys');
+  return game.s?.cargo && !touchMode ? `${base}　${t('dropKeys')}` : base;
+}
+// What is new on this level, said before the first launch and until it has been landed.
+function intro() {
+  const L = courseAt(game.level);
+  return L.chapter === 2 && !save.best[L.id] ? t('intro.' + L.key) : '';
 }
 
 function takeOff() {
@@ -379,8 +426,9 @@ function takeOff() {
   game.auto = 0;
   show('fly');
   if (game.lesson) { game.hintUntil = 0; coach(0, input); return; }
-  game.hintUntil = novice() ? 6 : 0;
-  setPrompt('', novice() ? t(touchMode ? 'hintTouch' : 'hintKeys') : '');
+  const about = intro();
+  game.hintUntil = about ? 9 : novice() ? 6 : 0;
+  setPrompt('', about || (novice() ? keyHint() : ''));
 }
 
 function restart() {
@@ -417,6 +465,7 @@ function readControls(dt) {
   input.steer += clamp(target - input.steer, -rate * dt, rate * dt);
   input.pitch = (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0) - (keys.has('ArrowUp') || keys.has('KeyW') ? 1 : 0);
   input.brake = keys.has('Space') || pad.brake ? 1 : 0;
+  input.drop = keys.has('Enter') || keys.has('KeyF') || pad.drop;
 }
 
 function popup(event) {
@@ -427,9 +476,27 @@ function popup(event) {
   $('popups').append(node);
 }
 
+// A word in the middle of the view: thermals, the pack, the gates.
+function notice(big, small, kind = '') {
+  const node = el('div', `popup mid ${kind}`);
+  node.append(el('b', '', big), el('span', '', small));
+  node.addEventListener('animationend', () => node.remove());
+  setTimeout(() => node.remove(), 2000);
+  $('popups').append(node);
+}
+
 function onEvent(event) {
   const s = game.s;
-  if (event.type === 'near') {
+  if (event.type === 'lift') notice('↑', t('pop.lift'), 'lift');
+  else if (event.type === 'top') { game.topped.add(event.index); notice('✓', t('pop.top'), 'lift'); }
+  else if (event.type === 'drop') $('touchDrop').hidden = !s.cargo;
+  else if (event.type === 'pack') {
+    if (event.points > 0) { notice(`+${event.points}`, t('pop.pack')); audio.chime('good'); }
+    else { notice('0', t(event.wet ? 'pop.packWet' : 'pop.packMiss', { d: Math.round(event.distance) }), 'miss'); audio.chime('miss'); }
+  } else if (event.type === 'arch') {
+    if (event.through) { notice(`+${event.points}`, t('pop.arch', { n: event.index + 1, of: event.of })); audio.chime('good'); }
+    else { notice(String(event.points).replace('-', '−'), t('pop.archMiss'), 'miss'); audio.chime('miss'); }
+  } else if (event.type === 'near') {
     popup(event);
     audio.whoosh(event.side, 1 - event.clear / LIMITS.nearRange);
   } else if (event.type === 'land') {
@@ -453,6 +520,7 @@ function stepGame(dt) {
   let used = input;
   while (game.acc >= STEP && s.phase === 'fly') {
     used = game.pilot ? pilotInput(world, s, game.pilot, STEP) : input;
+    if (game.recorder) record(game.recorder, s);
     stepFlight(world, s, used, STEP);
     game.acc -= STEP;
   }
@@ -478,20 +546,21 @@ function endFlight() {
   else { o.drag = 3.5; o.eye = r.reason === 'water' ? 0.7 : 0.95; o.tilt = r.reason === 'bank' ? side * 14 * DEG : 0; o.look = -8 * DEG; }   // sat down
   game.over = o;
   game.acc = 0;
-  game.outcome = { best: false, unlocked: 0 };
+  game.outcome = { best: false, opened: [] };
   if (r.success && !game.assisted && game.lesson) {
     save.lesson = true;
     writeSave();
   } else if (r.success && !game.assisted) {
-    const before = save.best[L.id];
+    const before = save.best[L.id], wasOpen = LEVELS.map((_, i) => isOpen(i));
     if (!before || r.score.total > before.score) {
       save.best[L.id] = { score: r.score.total, stars: r.score.stars };
       game.outcome.best = !!before;
+      // the ghost is the best flight, or the first one landed
+      if (game.recorder) { ghosts[L.id] = encodeGhost(game.recorder); writeGhosts(); }
     }
-    if (game.level + 1 < LEVELS.length && save.unlocked < game.level + 2) {
-      save.unlocked = game.level + 2;
-      game.outcome.unlocked = game.level + 2;
-    }
+    if (L.chapter === 1 && game.level + 1 < FIRST_CHAPTER && save.unlocked < game.level + 2) save.unlocked = game.level + 2;
+    // every level this landing opens: the next one, and the first of a new chapter
+    game.outcome.opened = LEVELS.filter((M, i) => !wasOpen[i] && isOpen(i)).map(M => ({ n: M.id, chapter: M.chapter !== LEVELS[LEVELS.indexOf(M) - 1]?.chapter }));
     writeSave();
   }
   cue([]);
@@ -578,6 +647,13 @@ function draw() {
     }
     cam.frame = { x: -0.05 * input.steer, y: barY + 0.03 * s.brake, z: 0.7 + 0.08 * s.brake - 0.05 * Math.max(0, -s.pitch), roll: (1 - rollGain()) * s.phi, stretch };
   } else return;
+  const flight = game.mode === 'menu' ? game.demo?.s : game.s;
+  cam.packs = flight?.packs;
+  cam.ghost = null;
+  if (game.ghost && save.ghost && game.s && (game.mode === 'fly' || game.mode === 'over')) {
+    const g = ghostAt(game.ghost, game.s.t + (game.over ? game.over.t : Math.min(game.acc, STEP)), ghostPose);
+    if (!g.done) cam.ghost = g;
+  }
   cam.fov = fov; cam.time = time; cam.detail = pace.quality;
   cam.glow = game.mode === 'result' && game.s?.result?.success ? 1 : 0.5 + 0.5 * Math.sin(time * 2.4);
   renderer.render(cam);
@@ -613,7 +689,10 @@ function paintHud(force) {
   write('vHeight', minus(String(Math.round(s.y - GLIDER.feet - lz.y))));
   write('vAgl', agl < 10 ? agl.toFixed(1) : String(Math.round(agl)));
   write('vSpeed', String(Math.round(s.v * KMH)));
-  write('vSink', minus((Math.abs(sink) < 0.05 ? 0 : sink).toFixed(1)));
+  // where there is rising air the sink gauge is a vario: it reads the climb, in green
+  const climbing = !!world.thermals?.length && s.vy > 0.05 && s.phase === 'fly';
+  write('sinkLabel', t(climbing ? 'hud.climb' : 'hud.sink'));
+  write('vSink', climbing ? `+${s.vy.toFixed(1)}` : minus((Math.abs(sink) < 0.05 ? 0 : sink).toFixed(1)));
   write('vDistance', String(Math.round(s.dLZ)));
   $('speedTick').style.left = `${(clamp((s.v - BAR_FROM) / (BAR_TO - BAR_FROM), 0, 1) * 100).toFixed(1)}%`;
 
@@ -622,7 +701,8 @@ function paintHud(force) {
   grade('gaugeSpeed', !flying ? '' : s.v > LIMITS.speedMax || s.upset?.cause === 'stall' || s.upset?.cause === 'speed' ? 'danger'
     : s.warn.stall || s.warn.speed || (landing && s.v > LIMITS.touchSpeed) ? 'warn' : landing ? 'good' : '');
   grade('gaugeSink', !flying ? '' : sink > LIMITS.sinkMax || (landing && sink > LIMITS.hard) ? 'danger'
-    : s.warn.sink || (landing && sink > LIMITS.touchSink) ? 'warn' : landing ? 'good' : '');
+    : s.warn.sink || (landing && sink > LIMITS.touchSink) ? 'warn' : landing || climbing ? 'good' : '');
+  paintTasks(s, world);
   grade('gaugeDistance', flying && inside ? 'good' : '');
 
   let text = '', danger = false;
@@ -649,10 +729,57 @@ function paintHud(force) {
   }
 }
 
-// Points at the gold ring: over it when it is in view, at the edge of the screen when it is not.
+// The pack still on board and the gates flown so far.
+function paintTasks(s, world) {
+  const cargo = (world.camps || []).length > 0, gates = (world.arches || []).length;
+  const box = $('tasks'), any = cargo || gates > 0;
+  if (box.hidden === any) box.hidden = !any;
+  if (!any) return;
+  const cargoNode = $('taskCargo'), gatesNode = $('taskGates');
+  cargoNode.hidden = !cargo; gatesNode.hidden = !gates;
+  if (cargo) {
+    const left = s.cargo, landed = s.stats.packs.length;
+    write('taskCargo', left ? `${t('hud.cargo')} ×${left}` : landed ? `${t('hud.cargo')} ✓ ${s.stats.dropPoints}` : `${t('hud.cargo')} …`);
+    cargoNode.classList.toggle('cargo', left > 0);
+    cargoNode.classList.toggle('done', !left && s.stats.dropPoints > 0);
+  }
+  if (gates) {
+    write('taskGates', `${t('hud.gates')} ${s.stats.arches}/${gates}`);
+    gatesNode.classList.toggle('done', s.stats.arches === gates);
+  }
+}
+
+// What the second marker points at: a thermal still worth climbing, the camp while the pack is on board, or the next gate.
+function auxTarget(s, world) {
+  if (s.dLZ < 260) return null;
+  const camp = (world.camps || [])[0];
+  if (camp && s.cargo > 0 && camp.z - s.z < 650 && camp.z - s.z > -60) return { kind: 'camp', x: camp.x, y: camp.y + 1, z: camp.z, label: t('hud.camp') };
+  let best = null;
+  (world.thermals || []).forEach((th, k) => {
+    const ahead = th.z - s.z, d = Math.hypot(th.x - s.x, th.z - s.z);
+    if (game.topped.has(k) || s.thermal === k || ahead < -th.r || ahead > 650 || s.y > th.top - 14) return;
+    if (!best || d < best.d) best = { kind: 'lift', x: th.x, y: Math.min(s.y, th.top - 10), z: th.z, label: t('hud.lift'), d };
+  });
+  if (best) return best;
+  const A = world.arches;
+  if (A && s.nextArch < A.length) { const a = A[s.nextArch]; if (a.z - s.z < 420) return { kind: 'gate', x: a.x, y: (a.bottom + a.top) / 2, z: a.z, label: t('hud.gate') }; }
+  return null;
+}
+
+// Points at the gold ring (or another target): over it when it is in view, at the edge of the screen when it is not.
 function placeMarker() {
-  const s = game.s, lz = game.world.lz, w = screen.w, h = screen.h;
-  const p = renderer.project(lz.x, lz.y + 1.5, lz.z);
+  const s = game.s, lz = game.world.lz;
+  pin(marker, 'markerText', lz.x, lz.y + 1.5, lz.z, `${Math.round(s.dLZ)} m`, 0.25 + 0.75 * smoothstep(70, 130, s.dLZ));
+  const aux = $('aux'), target = auxTarget(s, game.world);
+  if (aux.hidden === !!target) aux.hidden = !target;
+  if (!target) return;
+  for (const kind of ['lift', 'camp', 'gate']) aux.classList.toggle(kind, target.kind === kind);
+  pin(aux, 'auxText', target.x, target.y, target.z, `${target.label} ${Math.round(Math.hypot(target.x - s.x, target.z - s.z))} m`, 1);
+}
+
+function pin(node, textId, tx, ty, tz, text, opacity) {
+  const w = screen.w, h = screen.h;
+  const p = renderer.project(tx, ty, tz);
   const limitX = 1 - 2 * 38 / w, top = 1 - 2 * (w < 720 && h > 480 ? 156 : 104) / h, bottom = -1 + 2 * 60 / h;
   let x = p.x, y = p.y, edge = false, turn = 0;
   if (!p.front) {
@@ -666,11 +793,16 @@ function placeMarker() {
     turn = Math.atan2(x * w, dy * h) / DEG;
     x *= scale; y = cy + dy * scale;
   }
-  marker.classList.toggle('edge', edge);
-  marker.style.transform = `translate(${((x * 0.5 + 0.5) * w).toFixed(1)}px, ${((0.5 - y * 0.5) * h).toFixed(1)}px)`;
-  if (edge) marker.style.setProperty('--turn', `${turn.toFixed(0)}deg`);
-  marker.style.opacity = edge ? '1' : (0.25 + 0.75 * smoothstep(70, 130, s.dLZ)).toFixed(2);
-  write('markerText', `${Math.round(s.dLZ)} m`);
+  node.classList.toggle('edge', edge);
+  const px = (x * 0.5 + 0.5) * w;
+  node.style.transform = `translate(${px.toFixed(1)}px, ${((0.5 - y * 0.5) * h).toFixed(1)}px)`;
+  // keep the label on screen near the sides: its width guessed from its characters, so nothing is measured
+  let half = 7;
+  for (const c of text) half += c.charCodeAt(0) > 0x2e80 ? 6.6 : 3.9;
+  node.style.setProperty('--nudge', `${clamp(px, half + 6, w - half - 6) - px}px`);
+  if (edge) node.style.setProperty('--turn', `${turn.toFixed(0)}deg`);
+  node.style.opacity = edge ? '1' : opacity.toFixed(2);
+  write(textId, text);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -701,6 +833,7 @@ function failureDetail(s) {
     case 'away': text = t('detail.away', { d: Math.round(r.distance) }); break;
     case 'bank': text = t('detail.bank', { bank: Math.round(r.bank / DEG) }); break;
     case 'water': text = t('detail.water'); break;
+    case 'lake': text = t('detail.lake'); break;
     default: text = '';
   }
   const upset = r.upset || s.upset?.cause;
@@ -726,10 +859,13 @@ function showResult() {
   if (r.success && lesson) notes.push(t('lesson.note'));
   else if (r.success) {
     starBox.append(stars(r.score.stars));
-    for (const key of ['landing', 'height', 'speed', 'near']) scoreBox.append(el('dt', '', t('score.' + key)), el('dd', '', String(r.score[key])));
+    const keys = ['landing', 'height', 'speed', 'near'];
+    if (game.world.camps?.length) keys.push('drop');
+    if (game.world.arches?.length) keys.push('route');
+    for (const key of keys) scoreBox.append(el('dt', '', t('score.' + key)), el('dd', '', String(r.score[key])));
     scoreBox.append(el('dt', 'total', t('score.total')), el('dd', 'total', String(r.score.total)));
     if (game.outcome?.best) notes.push(t('newBest'));
-    if (game.outcome?.unlocked) notes.push(t('unlocked', { n: game.outcome.unlocked }));
+    for (const { n, chapter } of game.outcome?.opened || []) notes.push(t(chapter ? 'unlockedChapter' : 'unlocked', { n }));
   }
   note.hidden = !notes.length;
   note.textContent = notes.join(' · ');
@@ -744,6 +880,10 @@ function showResult() {
     ['bestNear', Number.isFinite(st.bestNear) ? t('metres', { n: one(Math.max(0, st.bestNear)) }) : t('none')],
     ['upsets', t('times', { n: st.upsets })]
   ];
+  const world = game.world;
+  if (world.thermals?.length) rows.push(['thermals', t('times', { n: st.thermals })], ['climbed', t('metres', { n: Math.round(st.climbed) })]);
+  if (world.camps?.length) rows.push(['packs', st.packs.length ? t('metres', { n: one(st.packs[0].distance) }) : t('none')]);
+  if (world.arches?.length) rows.push(['arches', `${st.arches} / ${world.arches.length}`]);
   if (r.speed !== undefined) {
     rows.push(['touchSpeed', t('kmh', { n: Math.round(r.speed * KMH) })], ['touchSink', t('mps', { n: one(r.sink) })], ['offset', t('metres', { n: Math.round(r.distance) })]);
   }
@@ -780,7 +920,8 @@ function sound(dt) {
   const reach = Math.hypot(eye.x - cx, eye.z - rz, Math.max(0, eye.y - world.heightAt(cx, rz)));
   audio.update({
     speed: flying ? s.v : 0, bank: flying ? s.phi : 0, brake: flying ? s.brake : 0, gust: flying ? s.gust : 0,
-    upset: flying && !!s.upset, creek: (1 - smoothstep(12, 150, reach)) * (game.mode === 'menu' ? 0.5 : 1), flying
+    upset: flying && !!s.upset, creek: (1 - smoothstep(12, 150, reach)) * (game.mode === 'menu' ? 0.5 : 1), flying,
+    climb: flying && world.thermals?.length ? s.vy : 0
   }, dt);
 }
 
@@ -842,6 +983,7 @@ window.addEventListener('keydown', event => {
     return;
   }
   if (GAME_KEYS.has(code)) { event.preventDefault(); keys.add(code); }
+  if ((code === 'Enter' || code === 'KeyF') && mode === 'fly') { event.preventDefault(); keys.add(code); }
   if (event.repeat) return;
   if (code === 'KeyP' || code === 'Escape') { event.preventDefault(); setPaused(true); }
   else if (code === 'KeyR') restart();
@@ -908,10 +1050,17 @@ function holdButton(id, key) {
 holdButton('touchLeft', 'left');
 holdButton('touchRight', 'right');
 holdButton('touchBrake', 'brake');
+holdButton('touchDrop', 'drop');
 
 // Sound may only start from a tap, a click or a key.
 for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
   window.addEventListener(type, () => { if (save.sound) audio.unlock(); }, { capture: true, passive: true });
+}
+
+function toggleGhost() {
+  save.ghost = !save.ghost;
+  writeSave();
+  paintSound();
 }
 
 function toggleSound() {
@@ -928,6 +1077,8 @@ $('levelList').addEventListener('click', event => {
 });
 $('soundButton').addEventListener('click', toggleSound);
 $('pauseSoundButton').addEventListener('click', toggleSound);
+$('ghostButton').addEventListener('click', toggleGhost);
+$('pauseGhostButton').addEventListener('click', toggleGhost);
 $('pauseButton').addEventListener('click', () => { setPaused(true); });
 $('resumeButton').addEventListener('click', () => setPaused(false));
 $('restartButton').addEventListener('click', restart);
@@ -967,7 +1118,7 @@ fit();
 
 if (DEBUG) {
   window.__glide = {
-    game, save, debug, pace, input, audio, renderer,
+    game, save, ghosts, debug, pace, input, audio, renderer,
     start: startLevel, launch: takeOff, restart, menu: toMenu, pause: setPaused, LESSON,
     autopilot(on = true) {
       debug.autopilot = on;
