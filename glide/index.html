@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#16242b">
-  <meta name="description" content="A first-person low-level gliding game. Launch from a peak, fly a granite canyon and a grove of giant sequoias, then climb in thermals up a glacier valley, slow down, flatten out and land in the gold ring. Eight levels in two chapters.">
+  <meta name="description" content="A first-person low-level gliding game. Launch from a peak, fly a granite canyon and a grove of giant sequoias, then climb in thermals up a glacier valley, slow down, flatten out and land in the gold ring. Eight levels in two chapters, and three swims under the sea: against the current to the gold ring before the time runs out.">
   <title>Don't Land Butt-First · Qidolab</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="style.css">
@@ -14,19 +14,21 @@
 </head>
 <body>
 <canvas id="view" aria-hidden="true"></canvas>
+<div id="mask" class="mask" aria-hidden="true"></div>
 <div id="flash" class="flash" aria-hidden="true"></div>
 
 <div id="hud" class="hud" hidden>
   <div class="gauges" role="group">
     <div class="gauge" id="gaugeHeight">
       <span class="gauge-label" data-t="hud.height">Height</span>
-      <span class="gauge-value"><b id="vHeight">0</b><i>m</i></span>
-      <span class="gauge-sub"><span data-t="hud.agl">Above ground</span> <b id="vAgl">0</b> m</span>
+      <span class="gauge-value"><b id="vHeight">0</b><i id="uHeight">m</i></span>
+      <span class="gauge-sub"><span id="aglLabel" data-t="hud.agl">Above ground</span> <b id="vAgl">0</b> m</span>
     </div>
     <div class="gauge" id="gaugeSpeed">
       <span class="gauge-label" data-t="hud.speed">Speed</span>
-      <span class="gauge-value"><b id="vSpeed">0</b><i>km/h</i></span>
-      <span class="gauge-bar" aria-hidden="true"><span id="speedTick"></span></span>
+      <span class="gauge-value"><b id="vSpeed">0</b><i id="uSpeed">km/h</i></span>
+      <span class="gauge-bar" id="speedBar" aria-hidden="true"><span id="speedTick"></span></span>
+      <span class="gauge-bar stamina" id="staminaBar" aria-hidden="true" hidden><span id="staminaFill"></span></span>
     </div>
     <div class="gauge" id="gaugeSink">
       <span class="gauge-label" id="sinkLabel" data-t="hud.sink">Sink</span>
@@ -42,7 +44,7 @@
   </button>
   <div id="wind" class="wind" hidden>
     <svg id="windArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5m0 0-5 6m5-6 5 6"/></svg>
-    <span><span id="windLabel">Crosswind</span> <b id="vWind">0</b> km/h</span>
+    <span><span id="windLabel">Crosswind</span> <b id="vWind">0</b> <span id="windUnit">km/h</span></span>
   </div>
   <div id="tasks" class="tasks" hidden>
     <span id="taskCargo" class="task" hidden></span>
@@ -69,6 +71,10 @@
     <button id="touchRight" type="button" aria-label="Turn right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button>
   </div>
   <div class="touch-act">
+    <div id="touchDepth" class="touch-depth" hidden>
+      <button id="touchUp" type="button" aria-label="Rise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 14.5 7-7 7 7"/></svg></button>
+      <button id="touchDown" type="button" aria-label="Dive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9.5 7 7 7-7"/></svg></button>
+    </div>
     <button id="touchDrop" type="button" class="touch-drop" hidden><span data-t="dropButton">Drop</span></button>
     <button id="touchBrake" type="button" class="touch-brake"><span data-t="brake">Brake</span></button>
   </div>
@@ -108,6 +114,7 @@
         <p data-t="howLift">In the high valley, rising air is where birds circle and white specks drift upwards. Fly in and keep circling; the climb gauge turns green while you go up. Move on once you are high enough.</p>
         <p data-t="howDrop">With a pack on board, press Enter or F near the camp’s red cross (tap Drop on a touch screen). The pack carries forward before it lands, so let go early.</p>
         <p data-t="howGhost">Ghost: each level keeps your best flight and flies it again beside you as a see-through glider.</p>
+        <p data-t="sea.how">The current: you always swim forward. ← → steer, ↑ rises, ↓ dives, Space sprints (on a touch screen, drag on the view and use the button bottom right). The specks in the water drift with the current and the kelp leans downstream: they show which way the water runs, and how fast.</p>
       </div>
     </details>
     <section class="levels" aria-labelledby="chooseTitle">
@@ -123,7 +130,7 @@
 </main>
 
 <section id="loading" class="veil" hidden role="status">
-  <p data-t="loading">Building the canyon…</p>
+  <p id="loadingText" data-t="loading">Building the canyon…</p>
   <div class="progress" aria-hidden="true"><span id="progressBar"></span></div>
 </section>
 

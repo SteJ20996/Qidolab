@@ -3,8 +3,9 @@
 
 import { TAU, TREE_STRIDE, TREE_ARCHETYPES, ROCK_STRIDE, LOG_STRIDE, PLANT_STRIDE, archetypeIndex, crownProfile, clamp, lerp, smoothstep, mulberry32 } from './engine.mjs';
 import * as GLSL from './shaders.mjs';
+import { createSeaRenderer, SEA_NEAR, SEA_FAR } from './searender.mjs';
 
-const NEAR = 0.4, FAR = 18000;
+const LAND_NEAR = 0.4, LAND_FAR = 18000;
 const NEAR_TREES = [300, 210, 150];          // within this distance a tree gets its full crown, by type
 const LAST_TREES = [1e9, 4600, 2400];        // beyond this it is not drawn
 const INSTANCE_FLOATS = 12;
@@ -550,6 +551,8 @@ export function createRenderer(canvas) {
   gl.clearColor(0.6, 0.7, 0.82, 1);
 
   let lv = null;                      // everything that belongs to the current level
+  let inSea = false;                  // the sea has a picture of its own
+  const sea = createSeaRenderer(gl, { program, buffer, noiseTex, screenVAO: skyVAO });
   const cam = { R: [1, 0, 0], U: [0, 1, 0], F: [0, 0, 1], eye: [0, 0, 0], fx: 1, fy: 1 };
   const viewProj = new Float32Array(16);
   let shade = 1;
@@ -624,6 +627,9 @@ export function createRenderer(canvas) {
   }
 
   function setWorld(world) {
+    inSea = !!world.sea;
+    if (inSea) { sea.setWorld(world); return; }
+    sea.dispose();
     if (lv) {
       gl.deleteVertexArray(lv.vao);
       for (const b of lv.buffers) gl.deleteBuffer(b);
@@ -789,9 +795,9 @@ export function createRenderer(canvas) {
    *         frame: { roll, x, y, z, stretch } or null }
    */
   function render(view) {
-    if (!lv || gl.isContextLost()) return;
+    if ((!lv && !inSea) || gl.isContextLost()) return;
     const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, aspect = W / H;
-    const world = lv.world, sun = world.sun;
+    const NEAR = inSea ? SEA_NEAR : LAND_NEAR, FAR = inSea ? SEA_FAR : LAND_FAR;
     const tanV = Math.tan(view.fov / 2), fy = 1 / tanV, fx = fy / aspect;
 
     // camera basis
@@ -809,6 +815,8 @@ export function createRenderer(canvas) {
     m[2] = F[0] * A; m[6] = F[1] * A; m[10] = F[2] * A; m[14] = -eF * A + B;
     m[3] = F[0]; m[7] = F[1]; m[11] = F[2]; m[15] = -eF;
     Object.assign(cam, { R, U, F, eye, fx, fy });
+    if (inSea) { sea.render(view, { viewProj, eye, R, U, F, fx, fy, W, H }); return; }
+    const world = lv.world, sun = world.sun;
 
     gl.viewport(0, 0, W, H);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

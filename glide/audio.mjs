@@ -1,5 +1,6 @@
 // The sound of the canyon, made with Web Audio: wind over the wing, the creek, a tree going past,
-// the ground. No voices and no music. Nothing plays until the first tap or key press.
+// the ground. Under the sea the same noise is the water going by, closed in and low. No voices and no music.
+// Nothing plays until the first tap or key press.
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -25,7 +26,7 @@ function noise(ctx, seconds, colour) {
 }
 
 export function createAudio() {
-  let ctx = null, master = null, enabled = true, held = false, n = null, clock = 0, beepIn = 0;
+  let ctx = null, master = null, enabled = true, held = false, n = null, clock = 0, beepIn = 0, strokeIn = 0, bubbleIn = 0;
 
   function build() {
     const pink = noise(ctx, 5, 'pink'), white = noise(ctx, 3, 'white'), brown = noise(ctx, 6, 'brown');
@@ -88,6 +89,7 @@ export function createAudio() {
   function update(state, dt) {
     if (!ctx || !n) return;
     clock += dt;
+    if (state.sea) { underwater(state, dt); return; }
     const v = state.speed, breeze = 0.55 + 0.45 * Math.sin(clock * 0.37) * Math.sin(clock * 0.23 + 1.3);
     const fast = clamp((v - 4) / 26, 0, 1), gust = state.gust || 0;
     to(n.body.gain, (state.flying ? 0.07 + 0.62 * Math.pow(fast, 1.25) : 0.05 + 0.05 * breeze) * (1 + 0.55 * gust));
@@ -107,6 +109,61 @@ export function createAudio() {
       beepIn = clamp(0.62 - 0.1 * climb, 0.16, 0.6);
     } else if (climb <= 0.3) beepIn = Math.min(beepIn, 0.05);
   }
+
+  /**
+   * Under the sea. state: { sea: true, swimming, speed (through the water, m/s), flow (the current, m/s),
+   * sprint, held (0..1: how much the kelp has hold of the swimmer) }
+   */
+  function underwater(state, dt) {
+    const swell = 0.6 + 0.4 * Math.sin(clock * 0.31) * Math.sin(clock * 0.19 + 0.7);
+    const past = clamp((state.speed + 0.6 * state.flow) / 6, 0, 1);
+    // everything is low and close: the water going by, and the weight of it all round
+    to(n.body.gain, 0.16 + 0.10 * swell + 0.30 * past);
+    to(n.bodyFilter.frequency, 150 + 260 * past);
+    to(n.rush.gain, state.swimming ? 0.02 + 0.10 * past + (state.sprint ? 0.05 : 0) : 0.012);
+    to(n.rushFilter.frequency, 300 + 240 * past);
+    if (n.pan.pan) to(n.pan.pan, 0, 0.2);
+    to(n.flutter.gain, 0.16 * (state.held || 0), 0.1);
+    to(n.lfo.frequency, 5, 0.2);
+    to(n.creek.gain, 0, 0.3);
+    if (!state.swimming) return;
+    // each kick, and the air let go on a hard one
+    strokeIn -= dt;
+    if (strokeIn <= 0) {
+      strokeIn = state.sprint ? 0.42 : 0.78;
+      burst(n.pink, 'lowpass', state.sprint ? 620 : 460, 140, 0.34, state.sprint ? 0.30 : 0.17, 0.25 * Math.sin(clock * 4));
+    }
+    bubbleIn -= dt;
+    if (bubbleIn <= 0) {
+      bubbleIn = state.sprint ? 0.16 + 0.2 * Math.random() : 1.4 + 2.2 * Math.random();
+      bubble(state.sprint ? 0.07 : 0.04);
+    }
+  }
+
+  // One bubble: a short note that climbs as it goes.
+  function bubble(level) {
+    if (!ctx || !n) return;
+    const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(), from = 380 + 520 * Math.random();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(from * 1.9, t + 0.07);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(level, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+    o.connect(g); g.connect(n.out);
+    o.start(t); o.stop(t + 0.1);
+  }
+
+  /** A jellyfish: a sharp crackle and a low jolt. */
+  function sting() {
+    if (!ctx || !n) return;
+    burst(n.white, 'highpass', 3200, 1400, 0.22, 0.4);
+    tone(96, 0.3, 0.3, 0, 'sawtooth');
+    for (let i = 0; i < 5; i++) setTimeout(() => bubble(0.09), 40 + i * 45);
+  }
+
+  /** The last seconds of the swim, one tick each. */
+  function tick(last) { tone(last ? 990 : 740, 0.06, 0.14); }
 
   /** 'good': two rising notes; 'miss': a low buzz. */
   function chime(kind) {
@@ -174,5 +231,5 @@ export function createAudio() {
     if (on) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {});
   }
 
-  return { unlock, update, whoosh, touchdown, crash, chime, setEnabled, hold, get started() { return !!ctx; }, get state() { return ctx ? ctx.state : 'none'; } };
+  return { unlock, update, whoosh, touchdown, crash, chime, sting, tick, thump, setEnabled, hold, get started() { return !!ctx; }, get state() { return ctx ? ctx.state : 'none'; } };
 }

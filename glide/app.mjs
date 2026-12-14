@@ -1,7 +1,8 @@
-// Don't Land Butt-First: the page around the flight. Menu, controls, instruments, results.
+// Don't Land Butt-First: the page around the flight, and around the swim. Menu, controls, instruments, results.
 
 import { LEVELS, TUTORIAL, GLIDER, LIMITS, DEG, G, clamp, smoothstep, buildWorld, createFlight, launch, stepFlight } from './engine.mjs';
 import { createPilot, pilotInput } from './pilot.mjs';
+import { SEA_LEVELS, buildSea, createSwim, dive, stepSwim, createSwimPilot, swimPilotInput } from './sea.mjs';
 import { createLesson, stepLesson } from './lesson.mjs';
 import { createRecorder, record, encodeGhost, decodeGhost, ghostAt } from './ghost.mjs';
 import { createRenderer } from './render.mjs';
@@ -36,7 +37,7 @@ function readSave() {
     const raw = JSON.parse(stored(STORE) || 'null');
     if (!raw || typeof raw !== 'object') return blank;
     const best = {};
-    for (const L of LEVELS) {
+    for (const L of [...LEVELS, ...SEA_LEVELS]) {
       const b = raw.best?.[L.id];
       if (b && Number.isFinite(b.score)) best[L.id] = { score: Math.round(b.score), stars: clamp(b.stars | 0, 1, 3) };
     }
@@ -46,11 +47,13 @@ function readSave() {
 const save = readSave();
 const writeSave = () => { try { localStorage.setItem(STORE, JSON.stringify(save)); } catch { /* private mode: play on without saving */ } };
 const LESSON = -1;                                              // the tutorial flight: always open, before level 1
-const courseAt = index => (index === LESSON ? TUTORIAL : LEVELS[index]);
+const SEA_AT = 100;                                              // the swims are courses 100, 101 and so on
+const isSea = index => index >= SEA_AT;
+const courseAt = index => (index === LESSON ? TUTORIAL : isSea(index) ? SEA_LEVELS[index - SEA_AT] : LEVELS[index]);
 const isOpen = index => {
   if (index === LESSON || ALL_OPEN) return true;
-  const L = LEVELS[index];
-  return L.after ? !!save.best[L.after] : index < save.unlocked;
+  const L = courseAt(index);
+  return L.after ? !!save.best[L.after] : isSea(index) || index < save.unlocked;
 };
 
 // The best flight on each level, to fly again as the ghost. Kept apart from the progress: it is much larger.
@@ -103,28 +106,47 @@ function renderLevels() {
       head.append(el('span', 'chapter-name', t('chapters')[L.chapter - 1]), el('span', 'chapter-about', t('chapterAbout')[L.chapter - 1]));
       list.append(head);
     }
-    const open = isOpen(index), best = save.best[L.id];
-    const card = el('button', 'level-card');
-    card.type = 'button';
-    card.dataset.level = index;
-    card.disabled = !open;
-    const record = el('span', 'level-best');
-    if (open && best) record.append(stars(best.stars), ' ', t('best', { score: best.score }));
-    else if (open) record.textContent = t('noBest');
-    const meta = el('span', 'level-meta');
+    const open = isOpen(index);
     const facts = open
       ? [t('course', { m: L.course }), t('drop', { m: L.drop }), t('ring', { m: L.lzRadius * 2 }), t(L.wind ? 'windy' : 'calm')]
       : [L.after ? t('lockedAfter', { n: L.after }) : t('locked')];
     if (open && L.thermals) facts.splice(3, 0, t('lifts', { n: L.thermals.length }));
     if (open && L.drops) facts.splice(4, 0, t('camps', { n: L.drops.length }));
     if (open && L.route) facts.splice(4, 0, t('gates', { n: L.route.count }));
-    for (const fact of facts) meta.append(el('span', '', fact));
-    card.append(el('span', 'level-number', String(L.id)), el('span', 'level-name', names[index][0]), record, el('span', 'level-text', names[index][1]), meta);
-    const item = el('li');
-    item.append(card);
-    list.append(item);
+    list.append(levelCard(index, L.id, names[index], facts));
+  });
+  // the swims have a part of the list to themselves
+  const head = el('li', 'chapter sea'), swims = t('sea.levels');
+  head.append(el('span', 'chapter-name', t('sea.chapter')), el('span', 'chapter-about', t('sea.chapterAbout')));
+  list.append(head);
+  SEA_LEVELS.forEach((L, i) => {
+    const index = SEA_AT + i;
+    const facts = isOpen(index)
+      ? [t('sea.course', { m: L.course }), t('sea.limit', { n: L.limit }), t('sea.stream', { v: L.stream }), t('ring', { m: L.goalRadius * 2 })]
+      : [t('sea.lockedAfter', { n: SEA_LEVELS.findIndex(M => M.id === L.after) + 1 })];
+    if (isOpen(index) && L.jets.length) facts.push(t('sea.jets', { n: L.jets.length }));
+    if (isOpen(index) && L.jellies.length) facts.push(t('sea.jellies', { n: L.jellies.length }));
+    if (isOpen(index) && L.surge) facts.push(t('sea.surge'));
+    list.append(levelCard(index, i + 1, swims[i], facts, 'sea'));
   });
   paintLesson();
+}
+
+function levelCard(index, number, [name, about], facts, kind = '') {
+  const open = isOpen(index), best = save.best[courseAt(index).id];
+  const card = el('button', `level-card ${kind}`.trim());
+  card.type = 'button';
+  card.dataset.level = index;
+  card.disabled = !open;
+  const record = el('span', 'level-best');
+  if (open && best) record.append(stars(best.stars), ' ', t('best', { score: best.score }));
+  else if (open) record.textContent = t(kind === 'sea' ? 'sea.noBest' : 'noBest');
+  const meta = el('span', 'level-meta');
+  for (const fact of facts) meta.append(el('span', '', fact));
+  card.append(el('span', 'level-number', String(number)), el('span', 'level-name', name), record, el('span', 'level-text', about), meta);
+  const item = el('li');
+  item.append(card);
+  return item;
 }
 
 function paintLesson() {
@@ -145,6 +167,8 @@ function applyLanguage() {
   $('pauseButton').setAttribute('aria-label', t('pause'));
   $('touchLeft').setAttribute('aria-label', t('left'));
   $('touchRight').setAttribute('aria-label', t('right'));
+  $('touchUp').setAttribute('aria-label', t('sea.up'));
+  $('touchDown').setAttribute('aria-label', t('sea.down'));
   $('language').setAttribute('aria-label', t('language'));
   $('language').value = language;
   const home = document.querySelector('[data-home]');
@@ -162,6 +186,7 @@ const game = {
   mode: 'boot',            // boot, menu, loading, ready, fly, over, result
   paused: false,
   level: 0, world: null,
+  sea: false,              // the course is a swim: `s` is the swimmer, and 'fly' is swimming
   s: null,                 // the flight
   pilot: null,             // only with ?debug=1
   assisted: false,
@@ -178,8 +203,8 @@ const game = {
   recorder: null,          // this flight, kept in case it is the new best
   topped: new Set()        // thermals climbed to the top on this flight
 };
-const input = { steer: 0, pitch: 0, brake: 0, drop: false };
-const keys = new Set(), pad = { left: false, right: false, brake: false, drop: false }, drag = { id: null, x0: 0, dx: 0 };
+const input = { steer: 0, pitch: 0, brake: 0, drop: false, sprint: false };
+const keys = new Set(), pad = { left: false, right: false, brake: false, drop: false, up: false, down: false }, drag = { id: null, x0: 0, y0: 0, dx: 0, dy: 0 };
 const ghostPose = {};
 const debug = { autopilot: false, warp: 1, daring: 0 };
 let touchMode = matchMedia('(pointer: coarse)').matches;
@@ -233,7 +258,7 @@ function worldFor(index, progress) {
   if (!entry) {
     const listeners = new Set();
     entry = { listeners, done: false, promise: null };
-    entry.promise = building.catch(() => {}).then(() => buildWorld(courseAt(index), {
+    entry.promise = building.catch(() => {}).then(() => (isSea(index) ? buildSea : buildWorld)(courseAt(index), {
       yieldToUI: true, progress: fraction => { for (const listener of listeners) listener(fraction); }
     }));
     entry.promise.then(() => { entry.done = true; listeners.clear(); }, () => worlds.delete(index));
@@ -251,8 +276,32 @@ function worldFor(index, progress) {
 function useWorld(index, world) {
   if (game.world !== world) { renderer.setWorld(world); game.world = world; }
   game.level = index;
+  if (game.sea !== !!world.sea) { game.sea = !!world.sea; dress(); }
   view.classList.add('live');
   pace.skip = 30;
+}
+
+// Under the sea the same four boxes read other things, and the buttons say other words.
+function dress() {
+  const sea = game.sea;
+  document.body.classList.toggle('sea', sea);
+  const words = [
+    [$('gaugeHeight').querySelector('.gauge-label'), 'hud.height', 'sea.hud.time'], [$('aglLabel'), 'hud.agl', 'sea.hud.depth'],
+    [$('gaugeSpeed').querySelector('.gauge-label'), 'hud.speed', 'sea.hud.speed'], [$('sinkLabel'), 'hud.sink', 'sea.hud.current'],
+    [$('gaugeDistance').querySelector('.gauge-label'), 'hud.toLZ', 'sea.hud.toRing'], [$('touchBrake').firstElementChild, 'brake', 'sea.sprint'],
+    [$('againButton'), 'again', 'sea.again'], [$('restartButton'), 'restart', 'sea.restart']
+  ];
+  for (const [node, land, water] of words) { node.dataset.t = sea ? water : land; node.textContent = t(node.dataset.t); }
+  $('uHeight').textContent = sea ? '' : 'm';
+  $('uSpeed').textContent = sea ? 'm/s' : 'km/h';
+  $('windUnit').textContent = sea ? 'm/s' : 'km/h';
+  $('speedBar').hidden = sea;
+  $('staminaBar').hidden = !sea;
+  $('touchDepth').hidden = !sea;
+  $('pauseGhostButton').hidden = sea;            // nobody swims beside the swimmer
+  $('wind').classList.remove('gust');
+  for (const id of ['gaugeHeight', 'gaugeSpeed', 'gaugeSink', 'gaugeDistance']) grade(id, '');
+  shown.clear();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -331,17 +380,23 @@ function coach(dt, used) {
 
 function releaseControls() {
   keys.clear();
-  pad.left = pad.right = pad.brake = false;
-  drag.id = null; drag.dx = 0;
+  pad.left = pad.right = pad.brake = pad.up = pad.down = false;
+  drag.id = null; drag.dx = drag.dy = 0;
   pad.drop = false;
-  for (const id of ['touchLeft', 'touchRight', 'touchBrake', 'touchDrop']) $(id).classList.remove('down');
+  for (const id of ['touchLeft', 'touchRight', 'touchBrake', 'touchDrop', 'touchUp', 'touchDown']) $(id).classList.remove('down');
 }
 
 function startDemo() {
   if (!game.world) return;
-  const s = createFlight(game.world);
-  launch(s);
-  game.demo = { s, pilot: createPilot(game.world, { daring: 0.35 }), acc: 0, rest: 0 };
+  if (game.sea) {
+    const s = createSwim(game.world);
+    dive(s);
+    game.demo = { s, pilot: createSwimPilot(game.world, { lazy: true }), acc: 0, rest: 0 };
+  } else {
+    const s = createFlight(game.world);
+    launch(s);
+    game.demo = { s, pilot: createPilot(game.world, { daring: 0.35 }), acc: 0, rest: 0 };
+  }
   view.classList.add('live');
 }
 
@@ -365,6 +420,8 @@ async function startLevel(index, auto = false) {
   setPaused(false);
   game.demo = null;
   if (!worlds.get(index)?.done) {
+    $('loadingText').dataset.t = isSea(index) ? 'sea.loading' : 'loading';
+    $('loadingText').textContent = t($('loadingText').dataset.t);
     $('progressBar').style.width = '0%';
     show('loading');
     await painted();
@@ -383,6 +440,7 @@ async function startLevel(index, auto = false) {
 }
 
 function beginFlight(auto) {
+  if (game.sea) { beginSwim(auto); return; }
   game.s = createFlight(game.world);
   game.acc = 0; game.over = null; game.outcome = null;
   game.assisted = debug.autopilot;
@@ -409,6 +467,30 @@ function beginFlight(auto) {
   last = performance.now();
 }
 
+function beginSwim(auto) {
+  const L = courseAt(game.level);
+  game.s = createSwim(game.world);
+  game.acc = 0; game.over = null; game.outcome = null;
+  game.assisted = debug.autopilot;
+  game.pilot = debug.autopilot ? createSwimPilot(game.world) : null;
+  game.auto = auto ? 0.7 : 0;
+  game.lesson = null; game.recorder = null; game.ghost = null;
+  game.said = '';
+  cue([]);
+  input.steer = input.pitch = input.brake = 0; input.sprint = false;
+  drag.id = null; drag.dx = drag.dy = 0;
+  $('popups').textContent = '';
+  $('flash').classList.remove('on');
+  setAlert('');
+  show('ready');
+  if (auto) setPrompt('');
+  else setPrompt(t(touchMode ? 'sea.diveTouch' : 'sea.dive'), t(touchMode ? 'sea.hintTouch' : 'sea.hintKeys'), save.best[L.id] ? '' : t('sea.intro.' + L.key));
+  $('touchDrop').hidden = true;
+  paintHud(true);
+  document.activeElement?.blur?.();
+  last = performance.now();
+}
+
 // The keys for this level, with the drop key where there is a pack to drop.
 function keyHint() {
   const base = t(touchMode ? 'hintTouch' : 'hintKeys');
@@ -422,6 +504,15 @@ function intro() {
 
 function takeOff() {
   if (game.mode !== 'ready' || game.paused) return;
+  if (game.sea) {
+    const L = courseAt(game.level), fresh = !save.best[L.id];
+    dive(game.s);
+    game.auto = 0;
+    show('fly');
+    game.hintUntil = fresh ? 10 : 0;
+    setPrompt('', fresh ? t('sea.intro.' + L.key) : '');
+    return;
+  }
   launch(game.s);
   game.auto = 0;
   show('fly');
@@ -463,6 +554,14 @@ function readControls(dt) {
   if (drag.id !== null) target = clamp(target + drag.dx / DRAG_FULL, -1, 1);
   const rate = drag.id !== null ? 9 : Math.abs(target) < Math.abs(input.steer) ? 7 : 4.5;
   input.steer += clamp(target - input.steer, -rate * dt, rate * dt);
+  if (game.sea) {
+    // under the sea ↑ is up and ↓ is down, and the brake key is a burst of speed
+    let rise = (keys.has('ArrowUp') || keys.has('KeyW') || pad.up ? 1 : 0) - (keys.has('ArrowDown') || keys.has('KeyS') || pad.down ? 1 : 0);
+    if (drag.id !== null) rise = clamp(rise - drag.dy / DRAG_FULL, -1, 1);
+    input.pitch = rise;
+    input.sprint = keys.has('Space') || pad.brake;
+    return;
+  }
   input.pitch = (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0) - (keys.has('ArrowUp') || keys.has('KeyW') ? 1 : 0);
   input.brake = keys.has('Space') || pad.brake ? 1 : 0;
   input.drop = keys.has('Enter') || keys.has('KeyF') || pad.drop;
@@ -485,8 +584,24 @@ function notice(big, small, kind = '') {
   $('popups').append(node);
 }
 
+function onSeaEvent(event) {
+  if (event.type === 'sting') {
+    notice('!', t('sea.pop.sting'), 'sting');
+    audio.sting();
+    const flash = $('flash');
+    flash.classList.add('on', 'sting');
+    setTimeout(() => flash.classList.remove('on'), 160);
+    setTimeout(() => flash.classList.remove('sting'), 1400);
+  } else if (event.type === 'tangle') notice('≋', t('sea.pop.kelp'), 'miss');
+  else if (event.type === 'winded') notice('…', t('sea.pop.winded'), 'miss');
+  else if (event.type === 'bump') audio.thump(0.2);
+  else if (event.type === 'arrive') audio.chime('good');
+  else if (event.type === 'timeout') audio.chime('miss');
+}
+
 function onEvent(event) {
   const s = game.s;
+  if (game.sea) { onSeaEvent(event); return; }
   if (event.type === 'lift') notice('↑', t('pop.lift'), 'lift');
   else if (event.type === 'top') { game.topped.add(event.index); notice('✓', t('pop.top'), 'lift'); }
   else if (event.type === 'drop') $('touchDrop').hidden = !s.cargo;
@@ -513,7 +628,48 @@ function onEvent(event) {
   }
 }
 
+function stepSwimming(dt) {
+  const s = game.s, world = game.world, whole = Math.ceil(s.left);
+  readControls(dt);
+  game.acc += dt * debug.warp;
+  while (game.acc >= STEP && s.phase === 'swim') {
+    stepSwim(world, s, game.pilot ? swimPilotInput(world, s, game.pilot, STEP) : input, STEP);
+    game.acc -= STEP;
+  }
+  for (const event of s.events) onSeaEvent(event);
+  s.events.length = 0;
+  // the last ten seconds are counted aloud
+  const now = Math.ceil(s.left);
+  if (s.phase === 'swim' && now < whole && now <= 10 && now > 0) audio.tick(now <= 3);
+  if (game.hintUntil && s.t > game.hintUntil) { game.hintUntil = 0; setPrompt(''); }
+  if (s.phase !== 'swim') endSwim();
+}
+
+function endSwim() {
+  const s = game.s, r = s.result, L = courseAt(game.level);
+  game.over = {
+    t: 0, shown: false, delay: r.success ? 1.7 : 1.5, kind: 'sea', x: s.x, y: s.y, z: s.z, yaw: s.psi, pitch: s.theta, roll: s.roll,
+    vx: s.gvx, vy: s.gvy, vz: s.gvz, look: r.success ? 0.16 : -0.1, time: s.t
+  };
+  game.acc = 0;
+  game.outcome = { best: false, opened: [] };
+  if (r.success && !game.assisted) {
+    const before = save.best[L.id], wasOpen = SEA_LEVELS.map((_, i) => isOpen(SEA_AT + i));
+    if (!before || r.score.total > before.score) {
+      save.best[L.id] = { score: r.score.total, stars: r.score.stars };
+      game.outcome.best = !!before;
+    }
+    game.outcome.opened = SEA_LEVELS.map((_, i) => i).filter(i => !wasOpen[i] && isOpen(SEA_AT + i)).map(i => ({ n: i + 1, sea: true }));
+    writeSave();
+  }
+  setAlert('');
+  setPrompt('');
+  paintHud(true);
+  show('over');
+}
+
 function stepGame(dt) {
+  if (game.sea) { stepSwimming(dt); return; }
   const s = game.s, world = game.world, before = s.t;
   readControls(dt);
   game.acc += dt * debug.warp;
@@ -575,7 +731,15 @@ function stepOver(dt) {
   if (!o) return;
   o.t += dt;
   const ease = rate => 1 - Math.exp(-rate * dt);
-  if (o.kind === 'away') {
+  if (o.kind === 'sea') {
+    // the kick stops, and the swimmer glides to rest within a couple of metres
+    const slow = Math.exp(-2.2 * dt);
+    o.vx *= slow; o.vy *= slow; o.vz *= slow;
+    o.x += o.vx * dt; o.z += o.vz * dt;
+    o.y = clamp(o.y + o.vy * dt, game.world.heightAt(o.x, o.z) + 0.55, -0.6);
+    o.pitch += (o.look - o.pitch) * ease(1.5);
+    o.roll += (0 - o.roll) * ease(3);
+  } else if (o.kind === 'away') {
     if (o.t < o.delay) { o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; }
   } else if (o.kind === 'tree') {
     o.y += (o.rest - o.y) * ease(3);
@@ -595,6 +759,21 @@ function stepOver(dt) {
 function stepDemo(dt) {
   const d = game.demo;
   if (!d) return;
+  if (game.sea) {
+    if (d.s.phase === 'swim') {
+      d.acc += dt;
+      while (d.acc >= STEP && d.s.phase === 'swim') {
+        stepSwim(game.world, d.s, swimPilotInput(game.world, d.s, d.pilot, STEP), STEP);
+        d.acc -= STEP;
+      }
+      d.s.events.length = 0;
+    } else {
+      d.rest += dt;
+      if (d.rest > 1.5) view.classList.remove('live');
+      if (d.rest > 2.25) startDemo();
+    }
+    return;
+  }
   if (d.s.phase === 'fly') {
     d.acc += dt;
     while (d.acc >= STEP && d.s.phase === 'fly') {
@@ -622,8 +801,39 @@ function eyeOf(s, ahead) {
   };
 }
 
+// The swimmer's eye: where they point, rocking a little with each kick.
+function seaEye(s, ahead, swimming) {
+  const cam = { x: s.x + s.gvx * ahead, y: s.y + s.gvy * ahead, z: s.z + s.gvz * ahead, yaw: s.psi, pitch: s.theta, roll: -0.5 * s.roll, seaTime: s.t + ahead };
+  if (swimming && !calmMotion.matches) {
+    const beat = game.clock * (s.sprinting ? 7.4 : 4.1), reach = s.sprinting ? 1.6 : 1;
+    cam.roll += 0.016 * reach * Math.sin(beat);
+    cam.yaw += 0.010 * reach * Math.sin(beat);
+    cam.pitch += 0.006 * reach * Math.sin(2 * beat);
+    if (s.stun > 0) { cam.roll += 0.05 * Math.sin(game.clock * 31) * Math.min(1, s.stun); cam.pitch += 0.03 * Math.sin(game.clock * 27) * Math.min(1, s.stun); }
+  }
+  return cam;
+}
+
+function drawSea() {
+  const aspect = view.width / view.height;
+  let cam;
+  if (game.mode === 'menu') {
+    const d = game.demo;
+    if (!d) return;
+    cam = seaEye(d.s, d.s.phase === 'swim' ? d.acc : 0, d.s.phase === 'swim');
+  } else if (game.over) {
+    const o = game.over;
+    cam = { x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, roll: -0.5 * o.roll, seaTime: o.time + o.t };
+  } else if (game.s) cam = seaEye(game.s, game.mode === 'fly' ? Math.min(game.acc, STEP) : 0, game.mode === 'fly');
+  else return;
+  cam.fov = 2 * Math.atan(Math.tan(33 * DEG) * Math.pow(Math.max(1, 1.3 / aspect), 0.75));
+  cam.time = game.clock;
+  renderer.render(cam);
+}
+
 function draw() {
   if (!game.world) return;
+  if (game.sea) { drawSea(); return; }
   const aspect = view.width / view.height, time = game.clock;
   const fov = 2 * Math.atan(Math.tan(25 * DEG) * Math.pow(Math.max(1, 1.3 / aspect), 0.75));
   const barY = -0.7 * Math.tan(fov / 2 - 4.5 * DEG);
@@ -679,11 +889,57 @@ function grade(id, level) {
 }
 const minus = text => text.replace('-', '−');
 
+const clockFace = seconds => { const whole = Math.max(0, Math.ceil(seconds)); return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`; };
+
+function paintSeaHud() {
+  const s = game.s, swimming = s.phase === 'swim';
+  // headway: how fast the ring is coming closer along the swimmer's own heading, whatever the water is doing
+  const sin = Math.sin(s.psi), cos = Math.cos(s.psi), headway = s.gvx * sin + s.gvz * cos;
+  const strength = Math.hypot(s.cx, s.cz);
+  write('vHeight', clockFace(s.left));
+  write('vAgl', s.depth.toFixed(1));
+  write('vSpeed', minus((Math.abs(headway) < 0.05 ? 0 : headway).toFixed(1)));
+  write('sinkLabel', t('sea.hud.current'));
+  write('vSink', strength.toFixed(1));
+  write('vDistance', String(Math.max(0, Math.round(s.dGoal - game.world.goal.r))));
+  const bar = $('staminaBar'), level = s.winded ? 'winded' : s.stamina < 0.35 ? 'low' : '';
+  $('staminaFill').style.transform = `scaleX(${s.stamina.toFixed(3)})`;
+  if (shown.get('stamina') !== level) { shown.set('stamina', level); bar.classList.toggle('low', level === 'low'); bar.classList.toggle('winded', level === 'winded'); }
+
+  grade('gaugeHeight', !swimming ? '' : s.left <= 10 ? 'danger' : s.left <= 30 ? 'warn' : '');
+  grade('gaugeSpeed', !swimming ? '' : headway < -0.05 ? 'danger' : headway < 0.6 ? 'warn' : '');
+  grade('gaugeSink', !swimming ? '' : strength > 2.6 ? 'danger' : strength > 1.7 ? 'warn' : '');
+  grade('gaugeDistance', s.result?.success ? 'good' : '');
+
+  let text = '', danger = false;
+  if (swimming) {
+    if (s.stun > 0) { text = t('sea.warn.stung'); danger = true; }
+    else if (s.hold < 0.8) text = t('sea.warn.kelp');
+    else if (s.winded) text = t('sea.warn.winded');
+    else if (headway < -0.15 && s.t > 3) text = t('sea.warn.pushed');
+    else if (s.left <= 15) { text = t('sea.warn.time'); danger = s.left <= 5; }
+  }
+  setAlert(text, danger);
+
+  // which way the water is carrying the swimmer, as they face it: an arrow pointing down is water coming head on
+  const wind = $('wind'), flowing = swimming && strength > 0.25;
+  if (wind.hidden === flowing) wind.hidden = !flowing;
+  if (flowing) {
+    const across = s.cx * cos - s.cz * sin, along = s.cx * sin + s.cz * cos;
+    $('windArrow').style.transform = `rotate(${Math.round(Math.atan2(across, along) / DEG)}deg)`;
+    write('windLabel', t('sea.hud.current'));
+    write('vWind', strength.toFixed(1));
+  }
+  const tasks = $('tasks');
+  if (!tasks.hidden) tasks.hidden = true;
+}
+
 function paintHud(force) {
   const s = game.s, world = game.world;
   if (!s || !world) return;
   if (!force && hudClock < 1 / 12) return;
   hudClock = 0;
+  if (game.sea) { paintSeaHud(); return; }
   const lz = world.lz, sink = -s.vy, agl = Math.max(0, s.agl);
   const landing = s.dLZ < lz.r + 80 && s.agl < 20, inside = s.dLZ <= lz.r;
   write('vHeight', minus(String(Math.round(s.y - GLIDER.feet - lz.y))));
@@ -768,6 +1024,12 @@ function auxTarget(s, world) {
 
 // Points at the gold ring (or another target): over it when it is in view, at the edge of the screen when it is not.
 function placeMarker() {
+  if (game.sea) {
+    const s = game.s, g = game.world.goal, d = Math.max(0, s.dGoal - g.r);
+    pin(marker, 'markerText', g.x, g.y + 2.2, g.z, `${Math.round(d)} m`, 0.2 + 0.8 * smoothstep(8, 26, d));
+    if (!$('aux').hidden) $('aux').hidden = true;
+    return;
+  }
   const s = game.s, lz = game.world.lz;
   pin(marker, 'markerText', lz.x, lz.y + 1.5, lz.z, `${Math.round(s.dLZ)} m`, 0.25 + 0.75 * smoothstep(70, 130, s.dLZ));
   const aux = $('aux'), target = auxTarget(s, game.world);
@@ -841,7 +1103,63 @@ function failureDetail(s) {
   return text;
 }
 
+function showSeaResult() {
+  const s = game.s, r = s.result, st = s.stats, n = game.level - SEA_AT;
+  const panel = $('result').querySelector('.panel');
+  panel.classList.toggle('landed', r.success);
+  panel.classList.toggle('failed', !r.success);
+  $('resultKicker').textContent = [t('sea.level', { n: n + 1 }), t('sea.levels')[n][0], r.success ? null : t('sea.failed')].filter(Boolean).join(' · ');
+  $('resultTitle').textContent = r.success ? t('sea.arrived') : t('sea.reason.' + r.reason);
+  $('resultDetail').textContent = r.success ? '' : t('sea.detail.' + r.reason, { d: Math.max(1, Math.ceil(r.distance)) });
+  $('resultDetail').hidden = r.success;
+
+  const starBox = $('resultStars'), scoreBox = $('resultScore'), note = $('resultNote'), notes = [];
+  starBox.hidden = scoreBox.hidden = !r.success;
+  starBox.textContent = ''; scoreBox.textContent = '';
+  if (r.success) {
+    starBox.append(stars(r.score.stars));
+    for (const key of ['arrive', 'time', 'clean']) scoreBox.append(el('dt', '', t('sea.score.' + key)), el('dd', '', String(r.score[key])));
+    scoreBox.append(el('dt', 'total', t('sea.score.total')), el('dd', 'total', String(r.score.total)));
+    if (game.outcome?.best) notes.push(t('newBest'));
+    for (const { n: opened } of game.outcome?.opened || []) notes.push(t('sea.unlocked', { n: opened }));
+  }
+  note.hidden = !notes.length;
+  note.textContent = notes.join(' · ');
+
+  const one = value => (Math.round(value * 10) / 10).toFixed(1);
+  const rows = [
+    ['time', t('seconds', { n: Math.round(st.time) })],
+    ['left', t('seconds', { n: Math.floor(s.left) })],
+    ['distance', t('metres', { n: Math.round(game.world.start.z + Math.hypot(game.world.goal.x - game.world.start.x, game.world.goal.z - game.world.start.z) - s.dGoal) })],
+    ['swum', t('metres', { n: Math.round(st.swum) })],
+    ['sprint', t('seconds', { n: Math.round(st.sprint) })],
+    ['tangled', t('seconds', { n: Math.round(st.tangled) })],
+    ['stings', t('times', { n: st.stings })],
+    ['bumps', t('times', { n: st.bumps })],
+    ['maxCurrent', t('mps', { n: one(st.maxCurrent) })]
+  ];
+  const statBox = $('resultStats');
+  statBox.textContent = '';
+  for (const [key, value] of rows) {
+    const row = el('div');
+    row.append(el('dt', '', t('sea.stats.' + key)), el('dd', '', value));
+    statBox.append(row);
+  }
+
+  const again = $('againButton'), next = $('nextButton');
+  const canAdvance = r.success && n + 1 < SEA_LEVELS.length && isOpen(game.level + 1);
+  next.dataset.t = 'sea.next';
+  next.textContent = t(next.dataset.t);
+  next.hidden = !canAdvance;
+  next.classList.toggle('primary', canAdvance);
+  again.classList.toggle('primary', !canAdvance);
+  show('result');
+  game.resultAt = performance.now();
+  (canAdvance ? next : again).focus({ preventScroll: true });
+}
+
 function showResult() {
+  if (game.sea) { showSeaResult(); return; }
   const s = game.s, r = s.result, lesson = game.level === LESSON, L = courseAt(game.level), st = s.stats;
   const name = lesson ? t('lesson.name') : t('levels')[game.level][0];
   const panel = $('result').querySelector('.panel');
@@ -915,6 +1233,10 @@ function sound(dt) {
   if (!world || !audio.started) return;
   const flying = game.mode === 'fly', s = game.mode === 'menu' ? game.demo?.s : game.s;
   if (!s) return;
+  if (game.sea) {
+    audio.update({ sea: true, swimming: flying && s.phase === 'swim', speed: flying ? s.v : 0, flow: Math.hypot(s.cx, s.cz), sprint: flying && s.sprinting, held: flying ? clamp((1 - s.hold) * 1.6, 0, 1) : 0 }, dt);
+    return;
+  }
   const eye = game.over || s, zH = world.derived.zH + 20;
   const rz = Math.max(eye.z, zH), cx = world.river.cx(rz);
   const reach = Math.hypot(eye.x - cx, eye.z - rz, Math.max(0, eye.y - world.heightAt(cx, rz)));
@@ -1023,13 +1345,13 @@ view.addEventListener('pointerdown', event => {
   event.preventDefault();
   if (game.mode === 'ready') takeOff();
   if (drag.id === null) {
-    drag.id = event.pointerId; drag.x0 = event.clientX; drag.dx = 0;
+    drag.id = event.pointerId; drag.x0 = event.clientX; drag.y0 = event.clientY; drag.dx = drag.dy = 0;
     try { view.setPointerCapture(event.pointerId); } catch { /* the pointer is already gone */ }
   }
 });
-view.addEventListener('pointermove', event => { if (event.pointerId === drag.id) drag.dx = event.clientX - drag.x0; });
+view.addEventListener('pointermove', event => { if (event.pointerId === drag.id) { drag.dx = event.clientX - drag.x0; drag.dy = event.clientY - drag.y0; } });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  view.addEventListener(type, event => { if (event.pointerId === drag.id) { drag.id = null; drag.dx = 0; } });
+  view.addEventListener(type, event => { if (event.pointerId === drag.id) { drag.id = null; drag.dx = drag.dy = 0; } });
 }
 view.addEventListener('contextmenu', event => event.preventDefault());
 
@@ -1051,6 +1373,8 @@ holdButton('touchLeft', 'left');
 holdButton('touchRight', 'right');
 holdButton('touchBrake', 'brake');
 holdButton('touchDrop', 'drop');
+holdButton('touchUp', 'up');
+holdButton('touchDown', 'down');
 
 // Sound may only start from a tap, a click or a key.
 for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
@@ -1084,7 +1408,7 @@ $('resumeButton').addEventListener('click', () => setPaused(false));
 $('restartButton').addEventListener('click', restart);
 $('pauseMenuButton').addEventListener('click', toMenu);
 $('againButton').addEventListener('click', restart);
-$('nextButton').addEventListener('click', () => startLevel(game.level === LESSON ? 0 : game.level + 1));
+$('nextButton').addEventListener('click', () => startLevel(game.level === LESSON ? 0 : game.level + 1));     // the swims follow on in the same way
 $('lessonButton').addEventListener('click', () => startLevel(LESSON));
 $('resultMenuButton').addEventListener('click', toMenu);
 $('reloadButton').addEventListener('click', () => location.reload());
@@ -1119,10 +1443,13 @@ fit();
 if (DEBUG) {
   window.__glide = {
     game, save, ghosts, debug, pace, input, audio, renderer,
-    start: startLevel, launch: takeOff, restart, menu: toMenu, pause: setPaused, LESSON,
+    start: startLevel, launch: takeOff, restart, menu: toMenu, pause: setPaused, LESSON, SEA_AT,
     autopilot(on = true) {
       debug.autopilot = on;
-      if (game.s && game.world) { game.pilot = on ? createPilot(game.world, { daring: debug.daring }) : null; if (on) game.assisted = true; }
+      if (game.s && game.world) {
+        game.pilot = !on ? null : game.sea ? createSwimPilot(game.world) : createPilot(game.world, { daring: debug.daring });
+        if (on) game.assisted = true;
+      }
     }
   };
 }

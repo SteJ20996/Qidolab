@@ -629,6 +629,214 @@ const HIGH_VALLEY = {
     unlockedChapter: 'Se abrió el valle alto: nivel {n}'
   }
 };
+// The current: a swim under the sea, against the water, to the gold ring before the time runs out. Everything
+// said only there is kept under `sea`.
+const THE_SEA = {
+  'zh-TW': {
+    description: '第一人稱低空滑翔遊戲：從山峰起飛，穿過花崗岩峽谷與巨杉林，再到雪線下的冰河谷乘上升氣流爬高，減速放平，落在金色圓圈裡。兩章共八關，另有海流篇三段：潛進海裡，頂著洋流在時限內游到金圈。',
+    sea: {
+      chapter: '海流篇',
+      chapterAbout: '潛進海裡：頂著洋流，繞開海藻、礁石和水母，在時限內游到金圈。',
+      levels: [
+        ['海藻林', '逆著主流穿過兩片海藻林。貼著海床游，水流弱得多。'],
+        ['橫流水道', '兩道橫流會把你推向礁壁，中間還有一個渦流和兩群水母。'],
+        ['湧浪峽口', '最長的一段：兩處窄口水流最急，湧浪一來一回，還有三道橫流和上下亂竄的水流。']
+      ],
+      level: '海流 {n}',
+      noBest: '尚未游完',
+      course: '路程 {m} 公尺',
+      limit: '時限 {n} 秒',
+      stream: '主流每秒 {v} 公尺',
+      jets: '橫流 ×{n}',
+      jellies: '水母群 ×{n}',
+      surge: '湧浪',
+      lockedAfter: '游完海流 {n} 後解鎖',
+      loading: '正在生成海底…',
+      dive: '點一下畫面或按空白鍵下潛',
+      diveTouch: '點一下畫面下潛',
+      hintKeys: '← → 轉向　↑ 上浮　↓ 下潛　空白鍵衝刺',
+      hintTouch: '拖曳畫面轉向、上浮和下潛　右下角衝刺',
+      intro: {
+        kelp: '在時限內游進金圈。主流迎面而來，貼著海床游比較省力；海藻林會纏住你，從空隙穿過去，或從上面越過。',
+        cross: '橫流會把你推向礁壁：提早把頭轉向上游，斜著游過去。別碰水母，被螫到會麻住幾秒。',
+        surge: '湧浪一來一回：順流時多游，逆流時貼著海床撐住。窄口水流最急，留著體力衝過去。'
+      },
+      sprint: '衝刺',
+      up: '上浮',
+      down: '下潛',
+      hud: { time: '剩餘時間', depth: '深度', speed: '前進速度', current: '洋流', toRing: '距金圈', ring: '金圈' },
+      warn: { winded: '沒力了，先緩一緩', kelp: '被海藻纏住了', stung: '被水母螫到！', time: '時間快到了', pushed: '被洋流往回推' },
+      pop: { sting: '被水母螫到', kelp: '被海藻纏住', winded: '沒力了', bump: '撞到礁石' },
+      arrived: '抵達金圈',
+      failed: '沒游到',
+      reason: { time: '時間到' },
+      detail: { time: '離金圈還有 {d} 公尺。貼著海床游，洋流弱得多；體力留給最急的那一段。' },
+      score: { arrive: '抵達金圈', time: '剩餘時間', clean: '沒被水母螫到', total: '總分' },
+      stats: {
+        time: '用時', left: '剩餘時間', distance: '前進距離', swum: '實際游了', sprint: '衝刺時間', tangled: '被海藻纏住',
+        stings: '被水母螫到', bumps: '撞到礁石', maxCurrent: '最強洋流'
+      },
+      unlocked: '海流 {n} 開放了',
+      again: '再游一次',
+      restart: '重游',
+      next: '下一段',
+      how: '海流篇：一直往前游，← → 轉向，↑ 上浮、↓ 下潛，空白鍵衝刺（觸控是拖曳畫面和右下角的按鈕）。水裡的光點順著洋流飄，海藻往下游倒，看它們就知道水往哪裡流、流多快。'
+    }
+  },
+  'zh-CN': {
+    description: '第一人称低空滑翔游戏：从山峰起飞，穿过花岗岩峡谷与巨杉林，再到雪线下的冰川谷乘上升气流爬高，减速放平，落在金色圆圈里。两章共八关，另有海流篇三段：潜进海里，顶着洋流在时限内游到金圈。',
+    sea: {
+      chapter: '海流篇',
+      chapterAbout: '潜进海里：顶着洋流，绕开海藻、礁石和水母，在时限内游到金圈。',
+      levels: [
+        ['海藻林', '逆着主流穿过两片海藻林。贴着海床游，水流弱得多。'],
+        ['横流水道', '两道横流会把你推向礁壁，中间还有一个涡流和两群水母。'],
+        ['涌浪峡口', '最长的一段：两处窄口水流最急，涌浪一来一回，还有三道横流和上下乱窜的水流。']
+      ],
+      level: '海流 {n}',
+      noBest: '尚未游完',
+      course: '路程 {m} 米',
+      limit: '时限 {n} 秒',
+      stream: '主流每秒 {v} 米',
+      jets: '横流 ×{n}',
+      jellies: '水母群 ×{n}',
+      surge: '涌浪',
+      lockedAfter: '游完海流 {n} 后解锁',
+      loading: '正在生成海底…',
+      dive: '点一下画面或按空格键下潜',
+      diveTouch: '点一下画面下潜',
+      hintKeys: '← → 转向　↑ 上浮　↓ 下潜　空格键冲刺',
+      hintTouch: '拖动画面转向、上浮和下潜　右下角冲刺',
+      intro: {
+        kelp: '在时限内游进金圈。主流迎面而来，贴着海床游比较省力；海藻林会缠住你，从空隙穿过去，或从上面越过。',
+        cross: '横流会把你推向礁壁：提早把头转向上游，斜着游过去。别碰水母，被蜇到会麻住几秒。',
+        surge: '涌浪一来一回：顺流时多游，逆流时贴着海床撑住。窄口水流最急，留着体力冲过去。'
+      },
+      sprint: '冲刺',
+      up: '上浮',
+      down: '下潜',
+      hud: { time: '剩余时间', depth: '深度', speed: '前进速度', current: '洋流', toRing: '距金圈', ring: '金圈' },
+      warn: { winded: '没力了，先缓一缓', kelp: '被海藻缠住了', stung: '被水母蜇到！', time: '时间快到了', pushed: '被洋流往回推' },
+      pop: { sting: '被水母蜇到', kelp: '被海藻缠住', winded: '没力了', bump: '撞到礁石' },
+      arrived: '抵达金圈',
+      failed: '没游到',
+      reason: { time: '时间到' },
+      detail: { time: '离金圈还有 {d} 米。贴着海床游，洋流弱得多；体力留给最急的那一段。' },
+      score: { arrive: '抵达金圈', time: '剩余时间', clean: '没被水母蜇到', total: '总分' },
+      stats: {
+        time: '用时', left: '剩余时间', distance: '前进距离', swum: '实际游了', sprint: '冲刺时间', tangled: '被海藻缠住',
+        stings: '被水母蜇到', bumps: '撞到礁石', maxCurrent: '最强洋流'
+      },
+      unlocked: '海流 {n} 开放了',
+      again: '再游一次',
+      restart: '重游',
+      next: '下一段',
+      how: '海流篇：一直往前游，← → 转向，↑ 上浮、↓ 下潜，空格键冲刺（触屏是拖动画面和右下角的按钮）。水里的光点顺着洋流飘，海藻往下游倒，看它们就知道水往哪里流、流多快。'
+    }
+  },
+  en: {
+    description: 'A first-person low-level gliding game. Launch from a peak, fly a granite canyon and a grove of giant sequoias, then climb in thermals up a glacier valley, slow down, flatten out and land in the gold ring. Eight levels in two chapters, and three swims under the sea: against the current to the gold ring before the time runs out.',
+    sea: {
+      chapter: 'The current',
+      chapterAbout: 'Under the sea: swim against the current, round the kelp, the rocks and the jellyfish, and reach the gold ring in time.',
+      levels: [
+        ['Kelp forest', 'Up the main stream and through two kelp forests. Stay near the seabed, where the water is much slower.'],
+        ['Cross channel', 'Two cross-currents push you at the reef, with an eddy and two swarms of jellyfish between them.'],
+        ['Surge gap', 'The longest swim. The stream is fastest in the two narrows, a swell runs back and forth, and there are three cross-currents and water that lifts and drags.']
+      ],
+      level: 'Current {n}',
+      noBest: 'Not swum yet',
+      course: '{m} m swim',
+      limit: '{n} s limit',
+      stream: 'Stream {v} m/s',
+      jets: 'Cross-currents ×{n}',
+      jellies: 'Jellyfish swarms ×{n}',
+      surge: 'Swell',
+      lockedAfter: 'Finish current {n} to unlock',
+      loading: 'Building the seabed…',
+      dive: 'Tap the view or press Space to dive',
+      diveTouch: 'Tap the view to dive',
+      hintKeys: '← → steer   ↑ rise   ↓ dive   Space sprints',
+      hintTouch: 'Drag to steer, rise and dive   Sprint bottom right',
+      intro: {
+        kelp: 'Reach the gold ring before the time runs out. The stream runs against you, and it is weaker near the seabed. Kelp holds you: swim through the gaps, or over the top.',
+        cross: 'A cross-current pushes you at the reef: turn upstream early and swim across at an angle. Keep clear of jellyfish. A sting numbs you for a few seconds.',
+        surge: 'The swell runs back and forth: make ground while it is with you, and hold on near the seabed while it is against you. Save your stamina for the narrows.'
+      },
+      sprint: 'Sprint',
+      up: 'Rise',
+      down: 'Dive',
+      hud: { time: 'Time left', depth: 'Depth', speed: 'Headway', current: 'Current', toRing: 'To the ring', ring: 'Ring' },
+      warn: { winded: 'Out of breath: ease off', kelp: 'Caught in the kelp', stung: 'Stung!', time: 'Time is nearly up', pushed: 'The current is pushing you back' },
+      pop: { sting: 'Stung by a jellyfish', kelp: 'Caught in the kelp', winded: 'Out of breath', bump: 'Hit the reef' },
+      arrived: 'Reached the ring',
+      failed: 'Did not make it',
+      reason: { time: 'Out of time' },
+      detail: { time: 'Still {d} m from the ring. The current is much weaker near the seabed. Keep your stamina for the fastest water.' },
+      score: { arrive: 'Reached the ring', time: 'Time left', clean: 'Never stung', total: 'Total' },
+      stats: {
+        time: 'Time taken', left: 'Time left', distance: 'Ground made', swum: 'Distance swum', sprint: 'Time sprinting', tangled: 'Caught in kelp',
+        stings: 'Jellyfish stings', bumps: 'Hit the reef', maxCurrent: 'Strongest current'
+      },
+      unlocked: 'Current {n} is open',
+      again: 'Swim again',
+      restart: 'Swim again',
+      next: 'Next swim',
+      how: 'The current: you always swim forward. ← → steer, ↑ rises, ↓ dives, Space sprints (on a touch screen, drag on the view and use the button bottom right). The specks in the water drift with the current and the kelp leans downstream: they show which way the water runs, and how fast.'
+    }
+  },
+  'es-MX': {
+    description: 'Un juego de planeo a baja altura en primera persona. Despega de una cumbre, cruza un cañón de granito y un bosque de secuoyas gigantes, sube en térmicas por un valle glaciar, frena, nivela y aterriza en el anillo dorado. Ocho niveles en dos capítulos, y tres tramos bajo el mar: nada contra la corriente hasta el anillo dorado antes de que se acabe el tiempo.',
+    sea: {
+      chapter: 'La corriente',
+      chapterAbout: 'Bajo el mar: nada contra la corriente, rodea las algas, las rocas y las medusas, y llega a tiempo al anillo dorado.',
+      levels: [
+        ['Bosque de algas', 'Contra la corriente principal y a través de dos bosques de algas. Nada cerca del fondo: ahí el agua va mucho más lenta.'],
+        ['Canal cruzado', 'Dos corrientes cruzadas te empujan hacia el arrecife; entre ellas hay un remolino y dos bancos de medusas.'],
+        ['Paso del oleaje', 'El tramo más largo. La corriente es más fuerte en los dos estrechos, el oleaje va y viene, y hay tres corrientes cruzadas y agua que te sube y te hunde.']
+      ],
+      level: 'Corriente {n}',
+      noBest: 'Aún sin nadar',
+      course: 'Tramo de {m} m',
+      limit: 'Límite de {n} s',
+      stream: 'Corriente de {v} m/s',
+      jets: 'Corrientes cruzadas ×{n}',
+      jellies: 'Bancos de medusas ×{n}',
+      surge: 'Oleaje',
+      lockedAfter: 'Termina la corriente {n} para desbloquear',
+      loading: 'Construyendo el fondo del mar…',
+      dive: 'Toca la vista o pulsa Espacio para sumergirte',
+      diveTouch: 'Toca la vista para sumergirte',
+      hintKeys: '← → giran   ↑ sube   ↓ baja   Espacio acelera',
+      hintTouch: 'Arrastra para girar, subir y bajar   Sprint abajo a la derecha',
+      intro: {
+        kelp: 'Llega al anillo dorado antes de que se acabe el tiempo. La corriente viene de frente y es más débil cerca del fondo. Las algas te frenan: pasa por los huecos o por encima.',
+        cross: 'Una corriente cruzada te empuja hacia el arrecife: gira pronto hacia arriba de la corriente y cruza en diagonal. No toques las medusas: una picadura te deja entumido unos segundos.',
+        surge: 'El oleaje va y viene: avanza cuando va a tu favor y aguanta cerca del fondo cuando va en contra. Guarda energía para los estrechos.'
+      },
+      sprint: 'Sprint',
+      up: 'Subir',
+      down: 'Bajar',
+      hud: { time: 'Tiempo', depth: 'Profundidad', speed: 'Avance', current: 'Corriente', toRing: 'Al anillo', ring: 'Anillo' },
+      warn: { winded: 'Sin aliento: afloja', kelp: 'Atrapado en las algas', stung: '¡Te picó una medusa!', time: 'Se acaba el tiempo', pushed: 'La corriente te empuja hacia atrás' },
+      pop: { sting: 'Picadura de medusa', kelp: 'Atrapado en las algas', winded: 'Sin aliento', bump: 'Chocaste con el arrecife' },
+      arrived: 'Llegaste al anillo',
+      failed: 'No llegaste',
+      reason: { time: 'Se acabó el tiempo' },
+      detail: { time: 'Faltaron {d} m para el anillo. La corriente es mucho más débil cerca del fondo. Guarda energía para el agua más rápida.' },
+      score: { arrive: 'Llegada al anillo', time: 'Tiempo restante', clean: 'Sin picaduras', total: 'Total' },
+      stats: {
+        time: 'Tiempo usado', left: 'Tiempo restante', distance: 'Avance', swum: 'Distancia nadada', sprint: 'Tiempo en sprint', tangled: 'Atrapado en algas',
+        stings: 'Picaduras de medusa', bumps: 'Choques con el arrecife', maxCurrent: 'Corriente más fuerte'
+      },
+      unlocked: 'La corriente {n} está abierta',
+      again: 'Nadar otra vez',
+      restart: 'Nadar otra vez',
+      next: 'Siguiente tramo',
+      how: 'La corriente: siempre nadas hacia adelante. ← → giran, ↑ sube, ↓ baja, Espacio acelera (en pantalla táctil, arrastra sobre la vista y usa el botón de abajo a la derecha). Las motas del agua van con la corriente y las algas se inclinan corriente abajo: muestran hacia dónde va el agua y con qué fuerza.'
+    }
+  }
+};
 const merge = (into, from) => {
   for (const [key, value] of Object.entries(from)) {
     if (Array.isArray(value) && Array.isArray(into[key])) into[key] = [...into[key], ...value];
@@ -636,7 +844,7 @@ const merge = (into, from) => {
     else into[key] = value;
   }
 };
-for (const [code, words] of Object.entries(HIGH_VALLEY)) merge(COPY[code], words);
+for (const extra of [HIGH_VALLEY, THE_SEA]) for (const [code, words] of Object.entries(extra)) merge(COPY[code], words);
 
 /** Looks up `key` (dots walk into groups) in `language` and fills {name} slots from `values`. */
 export function translate(language, key, values) {

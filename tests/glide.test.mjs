@@ -558,7 +558,7 @@ test('the page has the controls the brief asks for and loads nothing from elsewh
   for (const el of d.querySelectorAll('[src], link[href]')) assert.doesNotMatch(el.getAttribute('src') || el.getAttribute('href'), /^(?:[a-z]+:)?\/\//i);
   assert.equal(d.querySelectorAll('audio, video, iframe, img[src^="http"]').length, 0);
   const files = readdirSync(folder);
-  assert.deepEqual(files.sort(), ['app.mjs', 'audio.mjs', 'copy.mjs', 'engine.mjs', 'ghost.mjs', 'icon.svg', 'index.html', 'lesson.mjs', 'pilot.mjs', 'render.mjs', 'shaders.mjs', 'style.css']);
+  assert.deepEqual(files.sort(), ['app.mjs', 'audio.mjs', 'copy.mjs', 'engine.mjs', 'ghost.mjs', 'icon.svg', 'index.html', 'lesson.mjs', 'pilot.mjs', 'render.mjs', 'sea.mjs', 'searender.mjs', 'seashaders.mjs', 'shaders.mjs', 'style.css']);
   for (const file of files) {
     const text = readFileSync(new URL(file, folder), 'utf8');
     assert.doesNotMatch(text, /speechSynthesis|SpeechSynthesisUtterance|new Audio\(|\.(?:mp3|ogg|wav|m4a)\b/, `${file}: no voice and no recordings`);
