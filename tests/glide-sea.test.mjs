@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import {
-  SEA_LEVELS, SWIMMER, SEA, SEA_SCORE, KELP_STRIDE, SEA_ROCK_STRIDE, JELLY_STRIDE, buildSea, jellyAt, kelpHold, createSwim, dive, stepSwim, scoreSwim,
-  createSwimPilot, swimPilotInput
+  SEA_LEVELS, SWIMMER, SEA, SEA_SCORE, SLACK, KELP_STRIDE, SEA_ROCK_STRIDE, JELLY_STRIDE, SCHOOL_STRIDE, ROCK_KEEP, buildSea, jellyAt, kelpHold, createSwim, dive, stepSwim, scoreSwim,
+  stackOf, rockMiddle, rockReach, createSwimPilot, swimPilotInput
 } from '../glide/sea.mjs';
 import * as GLSL from '../glide/seashaders.mjs';
+import { SEA_NEAR } from '../glide/searender.mjs';
 import { COPY, LANGUAGES, translate } from '../glide/copy.mjs';
 
 const STEP = 1 / 120;
@@ -71,6 +72,7 @@ test('a sea is the same every time it is built', async () => {
   assert.deepEqual(again.kelp, world.kelp);
   assert.deepEqual(again.rocks, world.rocks);
   assert.deepEqual(again.jellies, world.jellies);
+  assert.deepEqual(again.schools, world.schools);
   assert.deepEqual([again.goal, again.start], [world.goal, world.start]);
 });
 
@@ -98,6 +100,28 @@ test('each sea is a channel between reefs, under water all the way, with a lane 
     assert.equal(!!world.surge, !!L.surge);
     assert.equal(n > 0, world.jellyCount > 0);
   });
+});
+
+test('fish school where the water is slack: low beside the lane or in under the reef, clear of the seabed and of rock', () => {
+  for (const world of seas) {
+    const id = world.level.id, S = world.schools, ch = world.channel;
+    assert.equal(S.length, world.schoolCount * SCHOOL_STRIDE);
+    assert.ok(world.schoolCount >= 8, `${id}: ${world.schoolCount} schools`);
+    let low = 0;
+    for (let o = 0; o < S.length; o += SCHOOL_STRIDE) {
+      const [x, y, z, r, count, cx, cz] = S.subarray(o, o + SCHOOL_STRIDE), floor = world.heightAt(x, z), here = world.currentAt(x, y, z, 0);
+      assert.ok(count >= 14 && count <= 36 && r > 1 && r < 2.5, `${id}: a school of ${count}`);
+      assert.ok(z > 10 && z < world.level.course - 8, `${id}: a school on the course, at z ${z.toFixed(0)}`);
+      assert.ok(y - floor >= 1 && y < -2.5, `${id}: a school at z ${z.toFixed(0)} is in the water (${(y - floor).toFixed(1)} m up, ${(-y).toFixed(1)} m down)`);
+      for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r]]) assert.ok(world.heightAt(x + dx, z + dz) < y - 0.6, `${id}: the school at z ${z.toFixed(0)} has room over the seabed`);
+      for (const k of world.rockList) assert.ok(Math.hypot(x - k.x, z - k.z) > k.r + r, `${id}: the school at z ${z.toFixed(0)} is clear of rock`);
+      // what the school is given to face is the water where it is, and that water is slow
+      assert.ok(Math.abs(cx - here[0]) < 1e-5 && Math.abs(cz - here[2]) < 1e-5, `${id}: the school at z ${z.toFixed(0)} knows its water`);
+      assert.ok(Math.hypot(here[0], here[2]) <= SLACK * Math.max(ch.streamAt(z), 0.3) + 1e-9, `${id}: slack water at the school at z ${z.toFixed(0)}`);
+      if (y - floor < 2) low++;
+    }
+    assert.ok(low >= world.schoolCount / 2, `${id}: most schools keep low, where the stream is weakest`);
+  }
 });
 
 test('the stream runs against the swimmer: faster in mid-water and in the narrows, slower by the seabed and the reef, still at both ends', () => {
@@ -227,7 +251,7 @@ test('rock, reef, seabed and surface stop a swimmer without ending the swim', ()
   const { s, events } = swim(world, {}, { seconds: 8 });
   assert.equal(s.phase, 'swim');
   assert.ok(events.some(e => e.type === 'bump') && s.stats.bumps >= 1);
-  assert.ok(Math.hypot((s.x - rock.x) / (rock.r + 0.5), (s.y - rock.y) / (rock.half + 0.5), (s.z - rock.z) / (rock.r + 0.5)) >= 1 - 1e-6, 'never inside the rock');
+  assert.ok(rockReach(rock, s.x, s.y, s.z) >= 1 - 1e-6, 'never inside the rock');
   assert.ok(s.z < rock.z, 'head on, it is not passed');
   const round = swim(world, f => ({ steer: f.t < 1.2 ? 1 : f.t < 3.4 ? -0.62 : 0 }), { seconds: 10 });
   assert.ok(round.s.z > rock.z + rock.r + 2 && round.s.stats.bumps === 0, `steered round, it is (${round.s.z.toFixed(1)})`);
@@ -244,6 +268,55 @@ test('rock, reef, seabed and surface stop a swimmer without ending the swim', ()
   assert.equal(side.s.phase, 'swim');
   assert.ok(sea.heightAt(side.s.x, side.s.z) + SWIMMER.floor <= -SWIMMER.surface + 1e-6 && side.s.stats.bumps > 0, 'the reef is a wall');
   assert.ok(side.s.x - sea.channel.cx(side.s.z) > sea.channel.half(side.s.z) - 6, 'reached at the edge of the channel');
+});
+
+test('a rock is kept out of as it is drawn: a boulder as an egg, a stack as a column with a dome on it', () => {
+  const K = ROCK_KEEP, depth = 20;
+  assert.equal(stackOf(1, 1.4), 0);
+  assert.equal(stackOf(2, 10), 1);
+  // a boulder: an egg above its middle, and as wide as that all the way down
+  const boulder = { x: 3, y: -19, z: 8, r: 1, half: 0.7, stack: 0 }, wide = boulder.r * K.wide + K.off;
+  assert.equal(rockMiddle(boulder), boulder.y);
+  assert.ok(Math.abs(rockReach(boulder, boulder.x + wide, boulder.y, boulder.z) - 1) < 1e-9 && Math.abs(rockReach(boulder, boulder.x, boulder.y + boulder.half + K.over, boulder.z) - 1) < 1e-9);
+  assert.ok(Math.abs(rockReach(boulder, boulder.x + 0.6 * wide, boulder.y + 0.8 * (boulder.half + K.over), boulder.z - 0) - 1) < 1e-9, 'an egg above');
+  assert.ok(rockReach(boulder, boulder.x, boulder.y - 0.4, boulder.z + 0.98 * wide) < 1 && rockReach(boulder, boulder.x, boulder.y - 0.4, boulder.z + 1.01 * wide) > 1, 'a column below');
+
+  // a stack stands on the seabed as wide as it is anywhere: a swimmer along the bottom is stopped short of the rock that is drawn there
+  const r = 2.5, height = 10, stack = { x: 0, y: -depth - 0.3 * r + height / 2, z: 14, r, half: height / 2, stack: stackOf(r, height) };
+  const middle = rockMiddle(stack), reach = r * K.wide + K.off;
+  assert.ok(middle < stack.y && middle > stack.y - stack.half, 'widest low down');
+  const world = pool({ depth, rocks: [stack] });
+  const low = swim(world, {}, { seconds: 12, prepare(f) { f.y = -depth + SWIMMER.floor; f.theta = 0; } });
+  assert.ok(low.s.stats.bumps >= 1 && low.s.z < stack.z);
+  assert.ok(rockReach(stack, low.s.x, low.s.y, low.s.z) >= 1 - 1e-6 && Math.abs(low.s.y - (-depth + SWIMMER.floor)) < 1e-6, 'pushed out sideways, not down into the sand');
+  assert.ok(Math.hypot(low.s.x - stack.x, low.s.z - stack.z) > reach - 0.01, `held off its foot (${Math.hypot(low.s.x - stack.x, low.s.z - stack.z).toFixed(2)} m from its middle)`);
+  // over the top of it there is water, and the dome is squarer than an egg's
+  assert.ok(rockReach(stack, stack.x, stack.y + stack.half + K.over + 0.01, stack.z) > 1);
+  const up = 0.7 * (stack.y + stack.half + K.over - middle), egg = Math.sqrt(1 - 0.49) * reach;
+  assert.ok(rockReach(stack, stack.x + egg + 0.05, middle + up, stack.z) < 1, 'squarer than an egg');
+  for (let i = 0; i < 400; i++) {
+    const a = i * 2.399963, x = stack.x + Math.cos(a) * (reach + 2) * (i / 400), z = stack.z + Math.sin(a) * (reach + 2) * (i / 400), y = stack.y + stack.half * (2 * ((i * 0.618034) % 1) - 1) * 1.3;
+    const q = rockReach(stack, x, y, z);
+    if (q >= 1 || q < 1e-6) continue;
+    const out = rockReach(stack, stack.x + (x - stack.x) / q, middle + (y - middle) / q, stack.z + (z - stack.z) / q);
+    assert.ok(Math.abs(out - 1) < 1e-9, 'pushed out from its middle, a point lands on the shape');
+  }
+
+  // what is drawn is kept inside that shape by a skin, and the skin is more than the eye needs: the corner of the
+  // nearest thing the picture can show, at the widest view a swim uses
+  assert.ok(K.skin > 0 && K.skin < K.off && K.skin < K.over);
+  const half = (33 + 3.2) * Math.PI / 180, aspect = 21 / 9;
+  assert.ok(SEA_NEAR * Math.hypot(1, Math.tan(half), Math.tan(half) * aspect) < K.skin, 'the eye does not come through the rock');
+  assert.ok(GLSL.ROCK_VS.includes(K.wide.toFixed(3)) && GLSL.ROCK_VS.includes((K.off - K.skin).toFixed(3)) && GLSL.ROCK_VS.includes((K.over - K.skin).toFixed(3)), 'the picture is given the same shape');
+
+  // in the real seas every rock knows how much of a column it is, and the picture is told the same measures
+  for (const sea of seas) {
+    assert.ok(sea.rockList.some(k => k.stack > 0.5), `${sea.level.id}: there are stacks`);
+    sea.rockList.forEach((k, i) => {
+      const o = i * SEA_ROCK_STRIDE;
+      assert.ok(Math.abs(stackOf(sea.rocks[o + 4], sea.rocks[o + 5]) - k.stack) < 1e-5 && Math.abs(sea.rocks[o + 1] + sea.rocks[o + 5] / 2 - k.y) < 1e-4, `${sea.level.id}: rock ${i}`);
+    });
+  }
 });
 
 test('a hard kick is faster, runs out, and comes back', () => {

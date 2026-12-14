@@ -32,6 +32,7 @@ export const SEA = {
 };
 
 export const SEA_SCORE = { arrive: 500, perSecond: 12, clean: 150 };
+export const SLACK = 0.62;          // fish school where the water runs at no more than this fraction of the stream in mid-channel
 
 /**
  * `course` metres from the start to the gold ring, `limit` seconds to swim it. `stream` is the current that runs
@@ -67,7 +68,31 @@ export const SEA_LEVELS = [
 
 export const KELP_STRIDE = 8;       // x, y (the seabed), z, height, seed, the current it stands in (x, z: m/s), kind (0 kelp, 1 seagrass)
 export const SEA_ROCK_STRIDE = 8;   // x, base y, z, yaw, radius, height, tint, -
+
+/**
+ * The shape a swimmer is kept out of round a rock, which is also the shape the picture keeps the rock inside
+ * (less a skin, so the eye never comes through it). Above its middle a rock is a dome: an egg's for a boulder,
+ * squarer for a stack. Below, it is a column going down into the sand. A boulder is widest half-way up and a
+ * stack low down. `wide` and `off` make the radius it is kept out of from its own; `over` is added to its height.
+ */
+export const ROCK_KEEP = { wide: 1.15, off: 0.4, over: 0.5, middle: 0.3, column: 12, dome: 0.6, skin: 0.22 };
+
+/** How much of a column a rock is, by its height over its radius: a boulder 0, a stack 1. The picture shapes it by the same measure. */
+export const stackOf = (r, height) => smoothstep(1.5, 4, height / r);
+
+/** The height of a rock's widest part: where its dome sits on its column. */
+export const rockMiddle = rock => rock.y - 2 * rock.half * ROCK_KEEP.middle * (rock.stack || 0);
+
+/** Where a point stands to a rock: under 1 inside the shape a swimmer is kept out of, 1 on it, and over 1 clear. */
+export function rockReach(rock, x, y, z) {
+  const K = ROCK_KEEP, k = rock.stack || 0, mid = rockMiddle(rock), dy = y - mid, low = dy < 0;
+  const flat = Math.hypot(x - rock.x, z - rock.z) / (rock.r * K.wide + K.off);
+  const tall = Math.abs(dy) / ((low ? mid - (rock.y - rock.half) : rock.y + rock.half - mid) + K.over);
+  const p = low ? K.column : 2 + K.dome * k;
+  return Math.pow(Math.pow(flat, p) + Math.pow(tall, p), 1 / p);
+}
 export const JELLY_STRIDE = 8;      // the middle of its drift (x, y, z), bell radius, drift radius, rate (rad/s), two phases
+export const SCHOOL_STRIDE = 8;     // the middle of the school (x, y, z), its radius, how many fish, the current there (x, z: m/s), seed
 
 /** Where a jellyfish is at time `t`: a slow circle, bobbing. The picture and the sting both use this. */
 export function jellyAt(J, o, t, out = [0, 0, 0]) {
@@ -123,7 +148,10 @@ export async function buildSea(L, { progress = () => {}, yieldToUI = false } = {
   const shape = (x, z) => {
     const rise = smoothstep(-3, 12.5, edge(x, z) + 2.6 * N.fbm(x, z, 23, 3));
     const sand = 0.7 * N.fbm(x, z, 17, 3, cell) + 0.22 * N.fbm(x + 40, z, 5, 2, cell);
-    const reef = rise * (L.depth + 5.5) + rise * (1 - rise) * 5 * N.ridged(x, z, 11, 3, cell) + rise * 1.4 * N.fbm(x, z, 6, 3, cell);
+    // the reef's face: buttresses and gullies down it, broken into ledges
+    const face = rise * (1 - rise) * (11 * N.ridged(x, z, 13, 3, cell) - 3) + rise * 1.4 * N.fbm(x, z, 6, 3, cell);
+    const climb = rise * (L.depth + 5.5) + face, tread = 2.7, at = climb / tread, whole = Math.floor(at);
+    const reef = lerp(climb, (whole + smoothstep(0.5, 0.95, at - whole)) * tread, 0.6 * smoothstep(0.03, 0.2, rise));
     return Math.min(bed(z) + sand + reef, 3.2 + 0.8 * N.fbm(x, z, 13, 2));
   };
 
@@ -235,7 +263,7 @@ export async function buildSea(L, { progress = () => {}, yieldToUI = false } = {
   // --- rock: boulders on the seabed, and stacks that stand up into the water
   const rocks = [], rockList = [], rockHash = buckets();
   const rock = (x, z, r, height) => {
-    const base = heightAt(x, z) - 0.3 * r, item = { x, y: base + height / 2, z, r, half: height / 2 };
+    const base = heightAt(x, z) - 0.3 * r, item = { x, y: base + height / 2, z, r, half: height / 2, stack: stackOf(r, height) };
     rocks.push(x, base, z, rnd() * TAU, r, height, rnd(), 0);
     rockList.push(item);
     rockHash.add(x, z, r + 1.5, item);
@@ -268,6 +296,21 @@ export async function buildSea(L, { progress = () => {}, yieldToUI = false } = {
   }
   await step(0.96);
 
+  // --- fish, in schools where the water is slack: low beside the clear lane, and in under the reef. They are
+  // only to look at, and to learn from: where they hold their place, a swimmer can too
+  const schools = [];
+  for (let i = 0, want = Math.round(Lc / 24); schools.length < want * SCHOOL_STRIDE && i < 400; i++) {
+    const z = lerp(14, Lc - 12, rnd()), low = rnd() < 0.65, side = rnd() < 0.5 ? -1 : 1, a = rnd(), b = rnd(), r = 1.2 + 1.1 * rnd(), count = Math.round(14 + 22 * rnd()), seed = rnd();
+    const x = low ? laneX(z) + side * (1.5 + 2.5 * a) : cx(z) + side * (half(z) - 1.5 - 2 * a);
+    const y = heightAt(x, z) + (low ? 1.0 + 0.9 * b : 1.6 + 2.2 * b);
+    // room for the whole school over the seabed and under the surface, and clear of rock
+    if (y > -2.5 || [[r, 0], [-r, 0], [0, r], [0, -r]].some(([dx, dz]) => heightAt(x + dx, z + dz) > y - 0.7)) continue;
+    if (rockList.some(k => Math.hypot(x - k.x, z - k.z) < k.r + r + 0.5)) continue;
+    currentAt(x, y, z, 0, c3);
+    if (Math.hypot(c3[0], c3[2]) > SLACK * Math.max(streamAt(z), 0.3)) continue;
+    schools.push(x, y, z, r, count, c3[0], c3[2], seed);
+  }
+
   const world = {
     sea: true, level: L, seed: L.seed,
     grid: { nx, nz, xs, zs, h, normals, cell }, bounds: { halfX, zT0, zT1 },
@@ -277,6 +320,7 @@ export async function buildSea(L, { progress = () => {}, yieldToUI = false } = {
     stands, standHash, kelp: new Float32Array(kelp), kelpCount: kelp.length / KELP_STRIDE,
     rocks: new Float32Array(rocks), rockCount: rocks.length / SEA_ROCK_STRIDE, rockList, rockHash,
     jellies: new Float32Array(jellies), jellyCount: jellies.length / JELLY_STRIDE,
+    schools: new Float32Array(schools), schoolCount: schools.length / SCHOOL_STRIDE,
     sun: (() => { const el = 62 * DEG, az = 0.7; return [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)]; })()
   };
   await step(1);
@@ -368,10 +412,17 @@ export function stepSwim(world, s, input, dt) {
 
   // --- rock: pushed out along the way from its middle
   let bump = false;
-  for (const r of world.rockHash.at(x, z)) {
-    const ax = r.r + 0.5, ay = r.half + 0.5, qx = (x - r.x) / ax, qy = (y - r.y) / ay, qz = (z - r.z) / ax, q = Math.hypot(qx, qy, qz);
+  // (twice over: where two rocks stand into each other, the push out of one is a push into the other)
+  for (let pass = 0; pass < 2; pass++) for (const r of world.rockHash.at(x, z)) {
+    const q = rockReach(r, x, y, z);
     if (q >= 1 || q < 1e-6) continue;
-    x = r.x + qx / q * ax; y = r.y + qy / q * ay; z = r.z + qz / q * ax;
+    const my = rockMiddle(r);
+    if (y < my) {
+      // below its widest part it is a column: out sideways, not down into the sand
+      const K = ROCK_KEEP, tall = (my - y) / (my - (r.y - r.half) + K.over), flat = Math.hypot(x - r.x, z - r.z) / (r.r * K.wide + K.off);
+      const k = Math.pow(1 - Math.pow(tall, K.column), 1 / K.column) / Math.max(flat, 1e-6);
+      x = r.x + (x - r.x) * k; z = r.z + (z - r.z) * k;
+    } else { x = r.x + (x - r.x) / q; y = my + (y - my) / q; z = r.z + (z - r.z) / q; }
     bump = true;
   }
   // --- the seabed, the reef and the surface
@@ -467,6 +518,16 @@ export function swimPilotInput(world, s, pilot, dt) {
       const across = ((p[0] - s.x) * uz - (p[2] - s.z) * ux) / ul, reach = size + 1.5;
       if (Math.abs(across) > reach || p[1] < s.y - 1.2 || p[1] - SEA.tentacles * size - 1.2 > s.y) continue;
       const push = (reach - Math.abs(across) + 0.6) * (across >= 0 ? -1 : 1);
+      tx += uz / ul * push; tz -= ux / ul * push;
+    }
+    // and from rock: the lane is clear of it, but a swimmer set off the lane by a cross-stream or a jellyfish is not
+    for (const r of world.rockHash.at(s.x + (tx - s.x) * 0.5, s.z + (tz - s.z) * 0.5)) {
+      const ux = tx - s.x, uz = tz - s.z, ul = Math.hypot(ux, uz) || 1, along = ((r.x - s.x) * ux + (r.z - s.z) * uz) / ul;
+      const reach = r.r * ROCK_KEEP.wide + ROCK_KEEP.off + 0.7;
+      if (along < -reach || along > 9 || s.y > r.y + r.half + ROCK_KEEP.over + 0.6) continue;
+      const across = ((r.x - s.x) * uz - (r.z - s.z) * ux) / ul;
+      if (Math.abs(across) > reach) continue;
+      const push = (reach - Math.abs(across) + 0.3) * (across >= 0 ? -1 : 1);
       tx += uz / ul * push; tz -= ux / ul * push;
     }
   }

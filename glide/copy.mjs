@@ -680,7 +680,7 @@ const THE_SEA = {
       again: '再游一次',
       restart: '重游',
       next: '下一段',
-      how: '海流篇：一直往前游，← → 轉向，↑ 上浮、↓ 下潛，空白鍵衝刺（觸控是拖曳畫面和右下角的按鈕）。水裡的光點順著洋流飄，海藻往下游倒，看它們就知道水往哪裡流、流多快。'
+      how: '海流篇：一直往前游，← → 轉向，↑ 上浮、↓ 下潛，空白鍵衝刺（觸控是拖曳畫面和右下角的按鈕）。水裡的光點順著洋流飄，海藻往下游倒，看它們就知道水往哪裡流、流多快；魚群待著不動的地方，水流最弱。「距金圈」下面的橫條是你游了多遠，上面的刻度是時間：橫條跑在刻度前面，就來得及。'
     }
   },
   'zh-CN': {
@@ -731,7 +731,7 @@ const THE_SEA = {
       again: '再游一次',
       restart: '重游',
       next: '下一段',
-      how: '海流篇：一直往前游，← → 转向，↑ 上浮、↓ 下潜，空格键冲刺（触屏是拖动画面和右下角的按钮）。水里的光点顺着洋流飘，海藻往下游倒，看它们就知道水往哪里流、流多快。'
+      how: '海流篇：一直往前游，← → 转向，↑ 上浮、↓ 下潜，空格键冲刺（触屏是拖动画面和右下角的按钮）。水里的光点顺着洋流飘，海藻往下游倒，看它们就知道水往哪里流、流多快；鱼群待着不动的地方，水流最弱。“距金圈”下面的横条是你游了多远，上面的刻度是时间：横条跑在刻度前面，就来得及。'
     }
   },
   en: {
@@ -782,7 +782,7 @@ const THE_SEA = {
       again: 'Swim again',
       restart: 'Swim again',
       next: 'Next swim',
-      how: 'The current: you always swim forward. ← → steer, ↑ rises, ↓ dives, Space sprints (on a touch screen, drag on the view and use the button bottom right). The specks in the water drift with the current and the kelp leans downstream: they show which way the water runs, and how fast.'
+      how: 'The current: you always swim forward. ← → steer, ↑ rises, ↓ dives, Space sprints (on a touch screen, drag on the view and use the button bottom right). The specks in the water drift with the current and the kelp leans downstream: they show which way the water runs, and how fast. Where a school of fish holds its place, the water is slack. The bar under “To the ring” is how far you have come and the tick on it is the clock: keep the bar ahead of the tick and you are in time.'
     }
   },
   'es-MX': {
@@ -833,7 +833,7 @@ const THE_SEA = {
       again: 'Nadar otra vez',
       restart: 'Nadar otra vez',
       next: 'Siguiente tramo',
-      how: 'La corriente: siempre nadas hacia adelante. ← → giran, ↑ sube, ↓ baja, Espacio acelera (en pantalla táctil, arrastra sobre la vista y usa el botón de abajo a la derecha). Las motas del agua van con la corriente y las algas se inclinan corriente abajo: muestran hacia dónde va el agua y con qué fuerza.'
+      how: 'La corriente: siempre nadas hacia adelante. ← → giran, ↑ sube, ↓ baja, Espacio acelera (en pantalla táctil, arrastra sobre la vista y usa el botón de abajo a la derecha). Las motas del agua van con la corriente y las algas se inclinan corriente abajo: muestran hacia dónde va el agua y con qué fuerza. Donde un banco de peces se queda quieto, el agua está en calma. La barra bajo «Al anillo» es lo que llevas recorrido y la marca es el reloj: mantén la barra por delante de la marca y llegarás a tiempo.'
     }
   }
 };

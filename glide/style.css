@@ -60,6 +60,7 @@ button { cursor: pointer; }
 }
 .flash.on { opacity: 1; transition-duration: 0.08s; }
 .flash.sting { background: radial-gradient(ellipse at center, rgba(255, 120, 150, 0.1) 20%, rgba(150, 20, 60, 0.7)); }
+.flash.gold { background: radial-gradient(ellipse at center, rgba(255, 226, 140, 0.55), rgba(242, 178, 28, 0.18) 70%, rgba(242, 178, 28, 0)); }
 
 /* The sea is seen through a diving mask: dark round the edge, darker in the corners. */
 .mask {
@@ -72,6 +73,9 @@ button { cursor: pointer; }
     linear-gradient(180deg, rgba(2, 14, 20, 0.28), rgba(2, 14, 20, 0) 16%);
 }
 body.sea[data-mode="ready"] .mask, body.sea[data-mode="fly"] .mask, body.sea[data-mode="over"] .mask, body.sea[data-mode="result"] .mask { display: block; }
+/* the last ten seconds: the edge of the mask beats with the clock */
+.mask.hurry::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 90px 24px rgba(255, 90, 60, 0.5); animation: hurry 1s ease-out infinite; }
+@keyframes hurry { 0% { opacity: 1; } 100% { opacity: 0.15; } }
 
 /* ------------------------------------------------------------------ flight data */
 
@@ -154,6 +158,12 @@ body.sea[data-mode="ready"] .mask, body.sea[data-mode="fly"] .mask, body.sea[dat
 .gauge-bar.stamina span { position: static; display: block; width: 100%; height: 100%; margin: 0; border-radius: 0; background: var(--good); transform-origin: 0 50%; transition: background-color 0.2s; }
 .gauge-bar.stamina.low span { background: var(--gold); }
 .gauge-bar.stamina.winded span { background: var(--danger); }
+/* under the distance to the ring: the bar is the way made good, the tick is the clock */
+.gauge-bar.pace { height: 6px; margin-top: 6px; border-radius: 3px; background: rgba(245, 240, 230, 0.22); }
+.gauge-bar.pace span { top: 0; left: 0; width: 100%; height: 100%; margin: 0; border-radius: 3px; background: var(--sea); box-shadow: none; transform-origin: 0 50%; transition: background-color 0.2s; }
+.gauge-bar.pace i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); }
+.gauge-bar.pace.behind span { background: var(--gold); }
+.gauge-bar.pace.late span { background: var(--danger); }
 .icon-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; vertical-align: middle; }
 
 .wind {
@@ -642,4 +652,5 @@ dl { margin: 0; }
   .popup { animation-duration: 1.1s; }
   .level-card, .lesson-card { transition: none; }
   .gauge.cue, .touch button.cue, .marker.cue .marker-ring { animation: none; box-shadow: 0 0 0 3px rgba(242, 178, 28, 0.75); }
+  .mask.hurry::after { animation: none; opacity: 0.55; }
 }

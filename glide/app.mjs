@@ -297,6 +297,8 @@ function dress() {
   $('windUnit').textContent = sea ? 'm/s' : 'km/h';
   $('speedBar').hidden = sea;
   $('staminaBar').hidden = !sea;
+  $('paceBar').hidden = !sea;
+  $('mask').classList.remove('hurry');
   $('touchDepth').hidden = !sea;
   $('pauseGhostButton').hidden = sea;            // nobody swims beside the swimmer
   $('wind').classList.remove('gust');
@@ -475,6 +477,8 @@ function beginSwim(auto) {
   game.pilot = debug.autopilot ? createSwimPilot(game.world) : null;
   game.auto = auto ? 0.7 : 0;
   game.lesson = null; game.recorder = null; game.ghost = null;
+  game.course0 = Math.max(1, game.s.dGoal - game.world.goal.r);
+  game.gasp = false;
   game.said = '';
   cue([]);
   input.steer = input.pitch = input.brake = 0; input.sprint = false;
@@ -588,15 +592,24 @@ function onSeaEvent(event) {
   if (event.type === 'sting') {
     notice('!', t('sea.pop.sting'), 'sting');
     audio.sting();
+    game.gasp = true;
     const flash = $('flash');
+    flash.classList.remove('gold');
     flash.classList.add('on', 'sting');
     setTimeout(() => flash.classList.remove('on'), 160);
     setTimeout(() => flash.classList.remove('sting'), 1400);
   } else if (event.type === 'tangle') notice('≋', t('sea.pop.kelp'), 'miss');
   else if (event.type === 'winded') notice('…', t('sea.pop.winded'), 'miss');
   else if (event.type === 'bump') audio.thump(0.2);
-  else if (event.type === 'arrive') audio.chime('good');
-  else if (event.type === 'timeout') audio.chime('miss');
+  else if (event.type === 'arrive') {
+    audio.chime('good');
+    // into the light of the ring
+    const flash = $('flash');
+    flash.classList.remove('sting');
+    flash.classList.add('on', 'gold');
+    setTimeout(() => flash.classList.remove('on'), 220);
+    setTimeout(() => flash.classList.remove('gold'), 1600);
+  } else if (event.type === 'timeout') audio.chime('miss');
 }
 
 function onEvent(event) {
@@ -814,20 +827,33 @@ function seaEye(s, ahead, swimming) {
   return cam;
 }
 
+const seaFx = { rush: 0, last: 0 };
+
 function drawSea() {
   const aspect = view.width / view.height;
-  let cam;
+  let cam, swimmer = null;
   if (game.mode === 'menu') {
     const d = game.demo;
     if (!d) return;
     cam = seaEye(d.s, d.s.phase === 'swim' ? d.acc : 0, d.s.phase === 'swim');
+    if (d.s.phase === 'swim') swimmer = d.s;
   } else if (game.over) {
     const o = game.over;
     cam = { x: o.x, y: o.y, z: o.z, yaw: o.yaw, pitch: o.pitch, roll: -0.5 * o.roll, seaTime: o.time + o.t };
-  } else if (game.s) cam = seaEye(game.s, game.mode === 'fly' ? Math.min(game.acc, STEP) : 0, game.mode === 'fly');
-  else return;
-  cam.fov = 2 * Math.atan(Math.tan(33 * DEG) * Math.pow(Math.max(1, 1.3 / aspect), 0.75));
+    cam.arrived = !!game.s?.result?.success;
+  } else if (game.s) {
+    cam = seaEye(game.s, game.mode === 'fly' ? Math.min(game.acc, STEP) : 0, game.mode === 'fly');
+    if (game.mode === 'fly') swimmer = game.s;
+  } else return;
+  // a hard kick opens the view out a little, and lets it close again
+  const dt = clamp(game.clock - seaFx.last, 0, 0.1), hard = swimmer?.sprinting && !calmMotion.matches ? 1 : 0;
+  seaFx.last = game.clock;
+  seaFx.rush += (hard - seaFx.rush) * (1 - Math.exp(-(hard ? 5 : 2.5) * dt));
+  cam.fov = 2 * Math.atan(Math.tan((33 + 3.2 * seaFx.rush) * DEG) * Math.pow(Math.max(1, 1.3 / aspect), 0.75));
   cam.time = game.clock;
+  cam.swimming = !!swimmer; cam.sprint = !!swimmer?.sprinting;
+  cam.gasp = game.gasp && game.mode === 'fly';
+  game.gasp = false;
   renderer.render(cam);
 }
 
@@ -905,6 +931,14 @@ function paintSeaHud() {
   const bar = $('staminaBar'), level = s.winded ? 'winded' : s.stamina < 0.35 ? 'low' : '';
   $('staminaFill').style.transform = `scaleX(${s.stamina.toFixed(3)})`;
   if (shown.get('stamina') !== level) { shown.set('stamina', level); bar.classList.toggle('low', level === 'low'); bar.classList.toggle('winded', level === 'winded'); }
+  // under the distance, the way made good against the clock: the bar ahead of the tick is a swim that is in time
+  const made = clamp(1 - (s.dGoal - game.world.goal.r) / game.course0, 0, 1), used = clamp(s.t / game.world.level.limit, 0, 1);
+  const pace = !swimming || made >= used ? '' : made >= used - 0.07 ? 'behind' : 'late';
+  $('paceFill').style.transform = `scaleX(${made.toFixed(3)})`;
+  $('paceTick').style.left = `${(used * 100).toFixed(1)}%`;
+  if (shown.get('pace') !== pace) { shown.set('pace', pace); $('paceBar').classList.toggle('behind', pace === 'behind'); $('paceBar').classList.toggle('late', pace === 'late'); }
+  const hurry = swimming && s.left <= 10;
+  if (shown.get('hurry') !== hurry) { shown.set('hurry', hurry); $('mask').classList.toggle('hurry', hurry); }
 
   grade('gaugeHeight', !swimming ? '' : s.left <= 10 ? 'danger' : s.left <= 30 ? 'warn' : '');
   grade('gaugeSpeed', !swimming ? '' : headway < -0.05 ? 'danger' : headway < 0.6 ? 'warn' : '');
