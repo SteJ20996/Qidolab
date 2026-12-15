@@ -14,7 +14,9 @@ const $ = id => document.getElementById(id);
 const STEP = 1 / 120;
 const STORE = 'qidolab-glide-v1', LOCALE = 'quidence-locale-v1', GHOSTS = 'qidolab-glide-ghost-v1';
 const DRAG_FULL = 110;                       // pixels of sideways drag for full steering
-const SEA_DRAG = { full: 150, dead: 10 };    // under the sea one drag steers and changes depth together: it asks for a longer pull, and forgives a thumb that is not still
+// Under the sea one drag steers and changes depth together: it asks for a longer pull than the glider's and forgives a
+// thumb that is not still. Steering is finer near the middle (`curve`), and a steering key comes on at `key` a second.
+const SEA_DRAG = { steer: 180, depth: 150, dead: 10, curve: 1.3, key: 3.6 };
 const KMH = 3.6, TOUCH_KMH = Math.round(LIMITS.touchSpeed * KMH);
 const BAR_FROM = 6, BAR_TO = 31;             // m/s at the two ends of the speed bar
 const query = new URLSearchParams(location.search);
@@ -556,15 +558,15 @@ function setPaused(on) {
 function readControls(dt) {
   const left = keys.has('ArrowLeft') || keys.has('KeyA') || pad.left, right = keys.has('ArrowRight') || keys.has('KeyD') || pad.right;
   let target = (right ? 1 : 0) - (left ? 1 : 0);
-  const pull = d => game.sea ? Math.sign(d) * Math.max(0, Math.abs(d) - SEA_DRAG.dead) / (SEA_DRAG.full - SEA_DRAG.dead) : d / DRAG_FULL;
-  if (drag.id !== null) target = clamp(target + pull(drag.dx), -1, 1);
+  const pull = (d, full) => Math.sign(d) * clamp((Math.abs(d) - SEA_DRAG.dead) / (full - SEA_DRAG.dead), 0, 1);
+  if (drag.id !== null) target = clamp(target + (game.sea ? Math.sign(drag.dx) * Math.pow(Math.abs(pull(drag.dx, SEA_DRAG.steer)), SEA_DRAG.curve) : drag.dx / DRAG_FULL), -1, 1);
   // (the swimmer has its own way of coming into a turn and out of one, so under the sea a key let go is let go at once)
-  const rate = drag.id !== null ? 9 : Math.abs(target) < Math.abs(input.steer) ? (game.sea ? 12 : 7) : 4.5;
+  const rate = drag.id !== null ? 9 : Math.abs(target) < Math.abs(input.steer) ? (game.sea ? 12 : 7) : game.sea ? SEA_DRAG.key : 4.5;
   input.steer += clamp(target - input.steer, -rate * dt, rate * dt);
   if (game.sea) {
     // under the sea ↑ is up and ↓ is down, and the brake key is a burst of speed
     let rise = (keys.has('ArrowUp') || keys.has('KeyW') || pad.up ? 1 : 0) - (keys.has('ArrowDown') || keys.has('KeyS') || pad.down ? 1 : 0);
-    if (drag.id !== null) rise = clamp(rise - pull(drag.dy), -1, 1);
+    if (drag.id !== null) rise = clamp(rise - pull(drag.dy, SEA_DRAG.depth), -1, 1);
     input.pitch = rise;
     input.sprint = keys.has('Space') || pad.brake;
     return;

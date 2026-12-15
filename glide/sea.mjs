@@ -14,8 +14,8 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 0));
 export const SWIMMER = {
   cruise: 2.4, sprint: 4.0,          // m/s through the water: the steady kick, and the hard one
   accel: 3.2, ease: 2.4,             // m/s² gained when the kick asks for more, and lost when it asks for less
-  turn: 1.4,                         // rad/s at full steer, once the turn is on
-  turnIn: 0.16, turnOut: 0.06,       // seconds for a turn to come on, and to stop: a body in water swings round, it does not snap
+  turn: 1.0,                         // rad/s at full steer, once the turn is on
+  turnIn: 0.18, turnOut: 0.06,       // seconds for a turn to come on, and to stop: a body in water swings round, it does not snap
   pitchMax: 42 * DEG, pitchRate: 1.25, levelRate: 0.85,
   pitchIn: 0.08, pitchPull: 3.1,     // the nose eases into the angle asked for (this lag, and this much of what is left each second) and does not pass it
   sprintFor: 7, recoverIn: 13,       // seconds of hard kicking in a full breath, and seconds to get it all back
@@ -387,7 +387,7 @@ export function stepSwim(world, s, input, dt) {
   const want = nose * W.pitchMax, most = nose ? W.pitchRate : W.levelRate;
   s.lift += (clamp((want - s.theta) * W.pitchPull, -most, most) - s.lift) * (1 - Math.exp(-dt / W.pitchIn));
   s.theta = clamp(s.theta + s.lift * dt, -W.pitchMax, W.pitchMax);
-  s.roll += (s.spin / W.turn * 0.36 - s.roll) * Math.min(1, 5 * dt);
+  s.roll += (s.spin / W.turn * 0.26 - s.roll) * Math.min(1, 5 * dt);
 
   // --- the kick
   s.sprinting = !!input.sprint && !s.winded && !dazed && s.stamina > 0;
