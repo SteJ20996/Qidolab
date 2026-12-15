@@ -12,6 +12,7 @@ import { SEA_NEAR } from '../glide/searender.mjs';
 import { COPY, LANGUAGES, translate } from '../glide/copy.mjs';
 
 const STEP = 1 / 120;
+const DEG = Math.PI / 180;
 const folder = new URL('../glide/', import.meta.url);
 const seas = [];
 for (const level of SEA_LEVELS) seas.push(await buildSea(level));
@@ -253,7 +254,9 @@ test('rock, reef, seabed and surface stop a swimmer without ending the swim', ()
   assert.ok(events.some(e => e.type === 'bump') && s.stats.bumps >= 1);
   assert.ok(rockReach(rock, s.x, s.y, s.z) >= 1 - 1e-6, 'never inside the rock');
   assert.ok(s.z < rock.z, 'head on, it is not passed');
-  const round = swim(world, f => ({ steer: f.t < 1.2 ? 1 : f.t < 3.4 ? -0.62 : 0 }), { seconds: 10 });
+  // steered for a place beside it, and then on up the channel
+  const beside = rock.x + rock.r * ROCK_KEEP.wide + ROCK_KEEP.off + 1.5;
+  const round = swim(world, f => ({ steer: Math.max(-1, Math.min(1, 3 * ((f.z < rock.z ? Math.atan2(beside - f.x, Math.max(rock.z - f.z, 4)) : 0) - f.psi))) }), { seconds: 10 });
   assert.ok(round.s.z > rock.z + rock.r + 2 && round.s.stats.bumps === 0, `steered round, it is (${round.s.z.toFixed(1)})`);
 
   const open = pool();
@@ -334,9 +337,31 @@ test('a hard kick is faster, runs out, and comes back', () => {
   const rested = swim(world, f => ({ sprint: f.t < SWIMMER.sprintFor + 0.1 || f.t > SWIMMER.sprintFor + SWIMMER.recoverIn * SWIMMER.winded + 1 }), { seconds: SWIMMER.sprintFor + SWIMMER.recoverIn * SWIMMER.winded + 2.5 });
   assert.ok(rested.s.sprinting && !rested.s.winded, 'and back once it has been rested');
   // steering, and the limits on looking up and down
-  const turned = swim(world, { steer: 1 }, { seconds: 1 }), nose = swim(world, { pitch: 1 }, { seconds: 2 });
-  assert.ok(Math.abs(turned.s.psi - SWIMMER.turn) < 0.02 && turned.s.x > 0, 'right is right');
-  assert.ok(Math.abs(nose.s.theta - SWIMMER.pitchMax) < 1e-6 && nose.s.y > -10, 'up is up');
+  const turned = swim(world, { steer: 1 }, { seconds: 1 }), nose = swim(world, { pitch: 1 }, { seconds: 3 });
+  assert.ok(turned.s.psi > 0.7 * SWIMMER.turn && turned.s.psi < SWIMMER.turn && turned.s.x > 0, 'right is right');
+  assert.ok(Math.abs(turned.s.spin - SWIMMER.turn) < 0.01, 'and held, the turn is as fast as the rules say');
+  assert.ok(Math.abs(nose.s.theta - SWIMMER.pitchMax) < 1e-4 && nose.s.y > -10, 'up is up');
+
+  // the controls are blunt on purpose: a tap is a small correction, a turn stops when the key is let go, and the nose
+  // eases into its angle without going past it
+  const tap = swim(world, f => ({ steer: f.t < 0.15 ? 1 : 0 }), { seconds: 1.5 });
+  assert.ok(tap.s.psi > 0.03 && tap.s.psi < 0.75 * SWIMMER.turn * 0.15, `a tap turns less than a turn that snapped on would (${(tap.s.psi / DEG).toFixed(1)}°)`);
+  const held = swim(world, f => ({ steer: f.t < 1 ? 1 : 0 }), { seconds: 1 }), after = swim(world, f => ({ steer: f.t < 1 ? 1 : 0 }), { seconds: 2.5 });
+  assert.ok(after.s.psi - held.s.psi < SWIMMER.turn * 1.2 * SWIMMER.turnOut && Math.abs(after.s.spin) < 1e-4, 'let go, the heading holds');
+  assert.ok(SWIMMER.turnOut < SWIMMER.turnIn, 'a turn stops sooner than it starts');
+  const back = swim(world, f => ({ steer: f.t < 1 ? 1 : -1 }), { seconds: 1.3 });
+  assert.ok(back.s.spin < 0, 'and the other key turns it back at once');
+  let most = 0, fastest = 0, early = 0;
+  const nod = createSwim(world); dive(nod);
+  for (let i = 0; i < 120 * 4; i++) {
+    stepSwim(world, nod, { pitch: i < 240 ? 1 : 0 }, STEP);
+    most = Math.max(most, nod.theta); fastest = Math.max(fastest, Math.abs(nod.lift));
+    if (i === 11) early = nod.theta;
+  }
+  assert.ok(most <= SWIMMER.pitchMax + 1e-9 && fastest <= SWIMMER.pitchRate + 1e-9, 'the nose does not pass the angle asked for, nor turn faster than it may');
+  assert.ok(early < 0.5 * SWIMMER.pitchRate * 0.1, 'it starts gently');
+  assert.ok(Math.abs(nod.theta) < 0.02 && nod.theta >= -1e-9, 'and comes level again, from above, when the key is let go');
+  assert.ok(1 - 4 * SWIMMER.pitchIn * SWIMMER.pitchPull >= 0, 'the lag and the pull are matched so that it cannot overshoot');
 });
 
 test('the water carries the swimmer: against it they lose ground, across it they are set down the channel', () => {

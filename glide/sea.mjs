@@ -14,8 +14,10 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 0));
 export const SWIMMER = {
   cruise: 2.4, sprint: 4.0,          // m/s through the water: the steady kick, and the hard one
   accel: 3.2, ease: 2.4,             // m/s² gained when the kick asks for more, and lost when it asks for less
-  turn: 1.75,                        // rad/s at full steer
-  pitchMax: 42 * DEG, pitchRate: 1.7, levelRate: 1.0,
+  turn: 1.4,                         // rad/s at full steer, once the turn is on
+  turnIn: 0.16, turnOut: 0.06,       // seconds for a turn to come on, and to stop: a body in water swings round, it does not snap
+  pitchMax: 42 * DEG, pitchRate: 1.25, levelRate: 0.85,
+  pitchIn: 0.08, pitchPull: 3.1,     // the nose eases into the angle asked for (this lag, and this much of what is left each second) and does not pass it
   sprintFor: 7, recoverIn: 13,       // seconds of hard kicking in a full breath, and seconds to get it all back
   winded: 0.3,                       // once spent, this much has to come back before the next hard kick
   floor: 0.55, surface: 0.6          // kept this far off the seabed, and this far under the surface
@@ -347,6 +349,7 @@ export function createSwim(world) {
   return {
     phase: 'ready', t: 0, left: world.level.limit,
     x: st.x, y: st.y, z: st.z, psi: st.heading, theta: 0, roll: 0, v: 0,
+    spin: 0, lift: 0,                  // how fast the heading and the nose are turning
     gvx: 0, gvy: 0, gvz: 0,            // over the seabed
     cx: 0, cy: 0, cz: 0,               // the current here
     stamina: 1, winded: false, sprinting: false, stun: 0, immune: 0, hold: 1, bumped: 0, tangled: 0,
@@ -375,11 +378,16 @@ export function stepSwim(world, s, input, dt) {
 
   // --- where the swimmer points
   const steer = clamp(input.steer || 0, -1, 1), nose = clamp(input.pitch || 0, -1, 1), dazed = s.stun > 0;
-  s.psi += steer * W.turn * (dazed ? 0.55 : 1) * dt;
+  // a turn comes on over a moment and stops sooner than it starts, so a tap is a small correction and letting go holds the line
+  const round = steer * W.turn * (dazed ? 0.55 : 1), easing = Math.abs(round) < Math.abs(s.spin) || round * s.spin < 0;
+  s.spin += (round - s.spin) * (1 - Math.exp(-dt / (easing ? W.turnOut : W.turnIn)));
+  s.psi += s.spin * dt;
   if (s.psi > Math.PI) s.psi -= TAU; else if (s.psi < -Math.PI) s.psi += TAU;
-  const want = nose * W.pitchMax, rate = (nose ? W.pitchRate : W.levelRate) * dt;
-  s.theta += clamp(want - s.theta, -rate, rate);
-  s.roll += (steer * 0.36 - s.roll) * Math.min(1, 5 * dt);
+  // the nose goes to the angle asked for fast while it is far from it and slowly as it arrives
+  const want = nose * W.pitchMax, most = nose ? W.pitchRate : W.levelRate;
+  s.lift += (clamp((want - s.theta) * W.pitchPull, -most, most) - s.lift) * (1 - Math.exp(-dt / W.pitchIn));
+  s.theta = clamp(s.theta + s.lift * dt, -W.pitchMax, W.pitchMax);
+  s.roll += (s.spin / W.turn * 0.36 - s.roll) * Math.min(1, 5 * dt);
 
   // --- the kick
   s.sprinting = !!input.sprint && !s.winded && !dazed && s.stamina > 0;
@@ -433,8 +441,8 @@ export function stepSwim(world, s, input, dt) {
     if (fits(x, s.z)) z = s.z; else if (fits(s.x, z)) x = s.x; else { x = s.x; z = s.z; }
   }
   const floor = world.heightAt(x, z) + W.floor;
-  if (y < floor) { y = floor; if (s.theta < 0) s.theta *= Math.max(0, 1 - 4 * dt); }
-  if (y > top) { y = top; if (s.theta > 0) s.theta *= Math.max(0, 1 - 4 * dt); }
+  if (y < floor) { y = floor; if (s.theta < 0) { s.theta *= Math.max(0, 1 - 4 * dt); s.lift = Math.max(s.lift, 0); } }
+  if (y > top) { y = top; if (s.theta > 0) { s.theta *= Math.max(0, 1 - 4 * dt); s.lift = Math.min(s.lift, 0); } }
   if (bump) {
     s.v *= Math.max(0, 1 - 3 * dt);
     if (s.bumped <= 0) { st.bumps++; s.events.push({ type: 'bump' }); }
