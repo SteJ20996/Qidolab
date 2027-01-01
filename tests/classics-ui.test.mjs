@@ -18,10 +18,10 @@ test('traditional Chinese walkthrough and all four interactive games work; langu
  assert.equal(w.document.documentElement.lang,'zh-TW');
  assert.match(w.document.querySelector('.collection-hero h1').textContent,/經典換個玩/);
  assert.match(w.document.querySelector('#walkthrough').textContent,/第 1 \/ 3 步/);
- const iconFor=key=>'../assets/games/'+key+'.svg?v=1';
+ const iconFor=key=>'/assets/games/'+key+'.svg?v=1';
  for(const tab of w.document.querySelectorAll('.game-tabs a[data-game]')){
   assert.equal(tab.querySelector('.game-icon').getAttribute('aria-hidden'),'true');
-  assert.equal(tab.querySelector('.game-icon img').getAttribute('src'),iconFor(tab.dataset.game));
+  assert.equal(new URL(tab.querySelector('.game-icon img').src).pathname+'?v=1',iconFor(tab.dataset.game));
   assert.ok(readFileSync(new URL('../assets/games/'+tab.dataset.game+'.svg',import.meta.url),'utf8').startsWith('<svg'));
  }
  assert.equal(w.document.querySelector('.round-icon img').getAttribute('src'),iconFor('fox'));
@@ -47,10 +47,10 @@ test('traditional Chinese walkthrough and all four interactive games work; langu
   assert.equal(w.document.querySelector('.footer-contact [data-contact-label]').textContent,['Questions or feedback? Email','如有问题或建议，请联系','如有問題或建議，請聯絡','¿Tienes preguntas o sugerencias? Escríbenos a'][i]);
   assert.equal(w.document.querySelector('.feedback').textContent,COPY[lang].queensGood);
   assert.equal(w.document.querySelector('.footer-privacy').href,'https://qidolab.test/privacy/?lang='+lang);
-  assert.equal(w.document.querySelector('.return-action').href,'https://qidolab.test/2/');
+  assert.equal(w.document.querySelector('.return-action').href,'https://qidolab.test'+(lang==='en'?'':'/'+lang)+'/2/');
   assert.equal(w.document.querySelectorAll('.completed').length,4);
   assert.ok([...w.document.querySelectorAll('.completed')].every(el=>el.textContent==='✓'));
-  assert.match(w.location.search,new RegExp('lang='+lang));
+  assert.equal(w.location.search,'');assert.equal(w.location.pathname,(lang==='en'?'':'/'+lang)+'/classics/');
  }
  disposeNav();
  dom.window.close();

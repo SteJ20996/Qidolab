@@ -4,8 +4,10 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "build:headers": "node scripts/build-headers.mjs",
-    "build:metadata": "node scripts/build-metadata.mjs"
+    "build": "npm run build:metadata && npm run build:pages && npm run build:headers",
+    "build:metadata": "node scripts/build-metadata.mjs",
+    "build:pages": "node scripts/build-pages.mjs",
+    "build:headers": "node scripts/build-headers.mjs"
   },
   "devDependencies": {
     "jsdom": "^26.1.0"

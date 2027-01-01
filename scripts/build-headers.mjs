@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
+import {generatedFiles} from './build-pages.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
-export const publicPages=['index.html','2/index.html','2/experiments/index.html','next/index.html','classics/index.html','playtest/index.html','qidoball/index.html','privacy/index.html','account/reset/index.html'];
+export const publicPages=['index.html','2/index.html','2/experiments/index.html','next/index.html','classics/index.html','playtest/index.html','qidoball/index.html','privacy/index.html','account/reset/index.html',...generatedFiles];
 // Cloudflare Turnstile, the human check on optional account forms, runs from this origin.
 const TURNSTILE='https://challenges.cloudflare.com';
 export function headers(){

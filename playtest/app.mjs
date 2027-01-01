@@ -1,4 +1,4 @@
-import {syncLanguageURL} from '../language-url.mjs';
+import {requestedLanguage,syncLanguageURL} from '../language-url.mjs';
 import {createTutorial} from '../tutorial.mjs?v=4';
 import {PATCH,BORROW} from './puzzles.mjs';
 import {patchState,solvePatch,opText,initialBorrow,borrowStep,replayBorrow,borrowWon,solveBorrow} from './engine.mjs';
@@ -12,7 +12,7 @@ export function createApp(doc=document){
  const blank=()=>({moves:[],repair:null,selected:null,attempts:[],assisted:false,solved:false,helped:false});
  const validRepair=(p,r)=>r && Number.isInteger(r.slot)&&r.slot>=0&&r.slot<p.ops.length&&Number.isInteger(r.choice)&&r.choice>=0&&r.choice<p.choices.length;
  try{language=win.localStorage.getItem('quidence-locale-v1')||'en';raw=JSON.parse(win.localStorage.getItem(KEY)||'{}');}catch{storageFailed=true;}
- const requested=new URL(win.location.href).searchParams.get('lang');if(LANGUAGES.includes(requested))language=requested;
+ const requested=requestedLanguage(win.location.href);if(LANGUAGES.includes(requested))language=requested;
  if(!LANGUAGES.includes(language))language='en';
  const load=data=>({patch:PATCH.map((p,i)=>restore(p,data?.patch?.[i],'patch')),borrow:BORROW.map((p,i)=>restore(p,data?.borrow?.[i],'borrow'))});
  const progress=load(raw),sync=createProgressSync(()=>win.localStorage,KEY,load,['solved','helped','assisted']);sync.remember(progress,progress);

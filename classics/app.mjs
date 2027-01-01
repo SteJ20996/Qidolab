@@ -1,6 +1,6 @@
 import {FOX_DAYS,foxEscape,RIVER_ITEMS,initialRiver,riverMove,riverWon,initialHanoi,hanoiMove,hanoiWon,initialQueens,queenConflicts,queensWon} from './engine.mjs';
 import {COPY,languages,format} from './copy.mjs?v=2';
-import {syncLanguageURL} from '../language-url.mjs';
+import {requestedLanguage,syncLanguageURL} from '../language-url.mjs';
 const $=selector=>document.querySelector(selector);
 const games=['fox','river','hanoi','queens'];
 const itemNames={en:['Wolf','Goat','Cabbage'],'zh-CN':['狼','羊','菜'],'zh-TW':['狼','羊','菜'],'es-MX':['Lobo','Cabra','Col']};
@@ -8,7 +8,7 @@ const itemIcons={wolf:'🐺',goat:'🐐',cabbage:'🥬'};
 const read=(key,fallback)=>{try{return localStorage.getItem(key)??fallback;}catch{return fallback;}};
 const write=(key,value)=>{try{localStorage.setItem(key,value);}catch{}};
 const readList=key=>{try{const value=JSON.parse(read(key,'[]'));return Array.isArray(value)?value.filter(item=>games.includes(item)):[];}catch{return [];}};
-let locale=new URL(location.href).searchParams.get('lang')||read('quidence-locale-v1','en');
+let locale=requestedLanguage(location.href)||read('quidence-locale-v1','en');
 if(!languages.includes(locale))locale='en';
 let copy=COPY[locale],game=games.includes(location.hash.slice(1))?location.hash.slice(1):'fox';
 let seen=new Set(readList('qidolab-classics-guides')),completed=new Set(readList('qidolab-classics-completed'));
@@ -33,7 +33,7 @@ function demoArt(){const step=guideStep;return {
 function renderGuide(){const host=$('#walkthrough');if(!guideOpen){host.innerHTML='<button class="subtle" type="button" data-action="replay">'+html(t('replay'))+' ↻</button>';return;}
  host.innerHTML='<div class="guide-top"><span class="eyebrow">'+html(t('demo'))+'</span><span>'+html(t('step',{n:guideStep+1}))+'</span></div><div class="guide-stage" key="'+game+'-'+guideStep+'"><div class="guide-art" aria-hidden="true">'+demoArt()+'</div><p>'+html(copy.guide[game][guideStep])+'</p></div><div class="guide-bottom"><div class="step-dots" aria-hidden="true">'+[0,1,2].map(i=>'<i class="'+(i===guideStep?'active':'')+'"></i>').join('')+'</div><button type="button" data-action="skip" class="subtle">'+html(t('skip'))+'</button><button type="button" data-action="guide-next" class="primary">'+html(t(guideStep===2?'start':'next'))+'</button></div>';}
 const button=(action,label,extra='')=>'<button type="button" data-action="'+action+'" '+extra+'>'+html(label)+'</button>';
-function renderPlay(){const head='<div class="play-head"><span class="round-icon" aria-hidden="true"><img class="game-art" src="../assets/games/'+game+'.svg?v=1" width="72" height="72" alt="" draggable="false"></span><div><span class="eyebrow">'+html(copy.title)+'</span><h2>'+html(copy[game])+'</h2></div></div><p>'+html(copy[game+'Rule'])+'</p><p class="goal">'+html(copy[game+'Goal'])+'</p>';
+function renderPlay(){const head='<div class="play-head"><span class="round-icon" aria-hidden="true"><img class="game-art" src="/assets/games/'+game+'.svg?v=1" width="72" height="72" alt="" draggable="false"></span><div><span class="eyebrow">'+html(copy.title)+'</span><h2>'+html(copy[game])+'</h2></div></div><p>'+html(copy[game+'Rule'])+'</p><p class="goal">'+html(copy[game+'Goal'])+'</p>';
  let body='';if(game==='fox')body=foxUI();if(game==='river')body=riverUI();if(game==='hanoi')body=hanoiUI();if(game==='queens')body=queensUI();
  $('#play').innerHTML=head+body+'<div class="tools">'+button('hint',t('hint'))+button('undo',t('undo'))+button('reset',t('reset'))+'</div><p class="feedback" role="status">'+html(feedbackText())+'</p>';
 }
