@@ -1,16 +1,16 @@
 <!doctype html>
 <html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta charset="utf-8"><script src="/language-redirect.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script src="startup.js"></script>
-<meta name="theme-color" content="#fffdf3"><meta name="description" data-i18n-content="welcome.description" content="18 brain games. Try a different move, then choose whether to go further.">
-<title data-i18n="welcome.title">Qidolab · Think Again!</title>
-<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=1702287fff8a">
-<link rel="icon" type="image/svg+xml" sizes="any" href="assets/favicon.svg?v=14ddb818c191">
-<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=796ca31342cc">
+<meta name="theme-color" content="#fffdf3"><meta name="description" data-i18n-content="welcome.description" content="Play 18 free brain games and logic puzzles in your browser: water jugs, the bridge crossing, balance coins and more. No timer, and hints when you want them.">
+<title data-i18n="welcome.title">Qidolab · Think Again! 18 Brain Games and Logic Puzzles</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=1702287fff8a">
+<link rel="icon" type="image/svg+xml" sizes="any" href="/assets/favicon.svg?v=14ddb818c191">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png?v=796ca31342cc">
 <meta name="robots" content="index, follow">
-<link rel="canonical" href="https://qidolab.com/?lang=en">
-<meta property="og:type" content="website"><meta property="og:title" data-i18n-content="welcome.title" content="Qidolab · Think Again!"><meta property="og:description" data-i18n-content="welcome.description" content="18 brain games. Try a different move, then choose whether to go further."><meta property="og:url" content="https://qidolab.com/?lang=en">
-<script type="importmap">{"imports":{"./i18n.mjs":"./i18n.mjs?v=1.1.4","./activities.mjs":"./activities.mjs?v=1.1.0","./josephus.mjs":"./josephus.mjs?v=1.1.0","./topology.mjs":"./topology.mjs?v=1.1.0","./reflection-3d.mjs":"./reflection-3d.mjs?v=1.1.0","./brand-footer.mjs":"./brand-footer.mjs?v=1.1.0","./welcome.mjs":"./welcome.mjs?v=1.2.0","./zh-tw-copy.mjs":"./zh-tw-copy.mjs?v=1.1.1"}}</script>
+<link rel="canonical" href="https://qidolab.com/">
+<meta property="og:type" content="website"><meta property="og:title" data-i18n-content="welcome.title" content="Qidolab · Think Again! 18 Brain Games and Logic Puzzles"><meta property="og:description" data-i18n-content="welcome.description" content="Play 18 free brain games and logic puzzles in your browser: water jugs, the bridge crossing, balance coins and more. No timer, and hints when you want them."><meta property="og:url" content="https://qidolab.com/">
+<script type="importmap">{"imports":{"./i18n.mjs":"./i18n.mjs?v=1.1.5","./activities.mjs":"./activities.mjs?v=1.1.0","./josephus.mjs":"./josephus.mjs?v=1.1.0","./topology.mjs":"./topology.mjs?v=1.1.0","./reflection-3d.mjs":"./reflection-3d.mjs?v=1.1.0","./brand-footer.mjs":"./brand-footer.mjs?v=1.1.0","./welcome.mjs":"./welcome.mjs?v=1.3.0","./zh-tw-copy.mjs":"./zh-tw-copy.mjs?v=1.1.1"}}</script>
 <link rel="stylesheet" href="style.css?v=1.1.0">
 <link rel="stylesheet" href="more-games.css">
 <link rel="stylesheet" href="extra-games.css">
@@ -21,10 +21,10 @@
 <link rel="stylesheet" href="branches.css">
 <link rel="stylesheet" href="extremes.css">
 <link rel="stylesheet" href="brand-footer.css"><link rel="stylesheet" href="theme.css?v=1.2.3">
-<link rel="stylesheet" href="sticker-original.css?v=2"><link rel="stylesheet" href="collection.css?v=3">
-<link rel="alternate" hreflang="en" href="https://qidolab.com/?lang=en"><link rel="alternate" hreflang="zh-CN" href="https://qidolab.com/?lang=zh-CN"><link rel="alternate" hreflang="zh-TW" href="https://qidolab.com/?lang=zh-TW"><link rel="alternate" hreflang="es-MX" href="https://qidolab.com/?lang=es-MX"><link rel="alternate" hreflang="x-default" href="https://qidolab.com/?lang=en"><link rel="stylesheet" href="footer-contact.css"><link rel="stylesheet" href="2/footer-play.css?v=1"></head>
+<link rel="stylesheet" href="sticker-original.css?v=3"><link rel="stylesheet" href="collection.css?v=3">
+<link rel="alternate" hreflang="en" href="https://qidolab.com/"><link rel="alternate" hreflang="zh-CN" href="https://qidolab.com/zh-CN/"><link rel="alternate" hreflang="zh-TW" href="https://qidolab.com/zh-TW/"><link rel="alternate" hreflang="es-MX" href="https://qidolab.com/es-MX/"><link rel="alternate" hreflang="x-default" href="https://qidolab.com/"><link rel="stylesheet" href="footer-contact.css"><link rel="stylesheet" href="2/footer-play.css?v=1"><link rel="stylesheet" href="puzzle-guides.css?v=1"></head>
 <body class="sticker-original">
-<header class="topbar"><a class="wordmark" href="./" aria-label="qidolab home" data-i18n-aria-label="qidolab 首页"><img src="assets/qidolab-lockup.svg" alt="qidolab · Quidence" width="1118" height="404"></a><div class="header-tools"><label class="language-control" for="language-select"><span class="sr-only" data-i18n="语言">Language</span><select id="language-select" aria-label="Language" data-i18n-aria-label="语言"><option value="en" lang="en" selected="">English</option><option value="zh-CN" lang="zh-CN">简体中文</option><option value="zh-TW" lang="zh-TW">繁體中文</option><option value="es-MX" lang="es-MX">Español</option></select></label></div></header>
+<header class="topbar"><a class="wordmark" href="./" aria-label="qidolab home" data-i18n-aria-label="qidolab 首页"><img src="/assets/qidolab-lockup.svg" alt="qidolab · Quidence" width="1118" height="404"></a><div class="header-tools"><label class="language-control" for="language-select"><span class="sr-only" data-i18n="语言">Language</span><select id="language-select" aria-label="Language" data-i18n-aria-label="语言"><option value="en" lang="en" selected="">English</option><option value="zh-CN" lang="zh-CN">简体中文</option><option value="zh-TW" lang="zh-TW">繁體中文</option><option value="es-MX" lang="es-MX">Español</option></select></label></div></header>
 <nav class="collection-switch" aria-label="Collections">
 <a class="collection-choice original-choice" data-collection="original" href="./" aria-current="page">
 <span class="collection-art" aria-hidden="true"><svg viewBox="0 0 96 88" fill="none"><path class="art-blob" d="M15 24C18 8 38 5 55 10C78 3 91 24 84 46C94 66 77 83 53 76C32 85 8 72 12 52C3 43 4 30 15 24Z"></path><path class="art-line" d="M63 55 79 74" stroke-width="9" stroke-linecap="round"></path><circle class="art-lens" cx="43" cy="37" r="24" stroke-width="3"></circle><circle class="art-eye" cx="34" cy="35" r="2.8"></circle><circle class="art-eye" cx="49" cy="35" r="2.8"></circle><path class="art-smile" d="M36 45q6 6 12 0" stroke-width="2.5" stroke-linecap="round"></path><path class="art-shine" d="M29 26q5-5 10-5" stroke-width="3" stroke-linecap="round"></path></svg></span>
@@ -108,7 +108,7 @@
 <div class="weigh-actions"><button id="coins-weigh" class="primary-button" data-i18n="称一下">Weigh</button><button id="coins-clear" class="text-button" data-i18n="全部移回桌面">Return all to table</button></div>
 <div class="status-row"><p id="coins-status" role="status" aria-live="polite"></p><button id="coins-new" class="text-button" data-i18n="换一轮">New round</button></div></div>
 <div class="coin-evidence"><p id="coins-candidates"></p><ol id="coins-log"></ol></div>
-<form id="coins-answer" class="answer-form"><label for="coin-choice" data-i18n="我能确定，更重的是">I am sure the heavier coin is</label><select id="coin-choice" name="coin" aria-label="I am sure the heavier coin is" data-i18n-aria-label="我能确定，更重的是"><option value="">选一枚</option></select><button id="coins-identify" class="hint-button" type="submit" data-i18n="验证我的判断">Check my conclusion</button></form>
+<form id="coins-answer" class="answer-form"><label for="coin-choice" data-i18n="我能确定，更重的是">I am sure the heavier coin is</label><select id="coin-choice" name="coin" aria-label="I am sure the heavier coin is" data-i18n-aria-label="我能确定，更重的是"><option value="" data-i18n="选一枚">Choose a coin</option></select><button id="coins-identify" class="hint-button" type="submit" data-i18n="验证我的判断">Check my conclusion</button></form>
 <div class="mini-below"><button id="coins-hint" class="hint-button">✧ A little inspiration</button><p id="coins-hint-text" class="hint-copy" hidden=""></p></div><div id="coins-insight" class="discovery" hidden=""><h2 data-i18n="你找到的，是一条确定的线索。">You found a conclusion backed by evidence.</h2><p data-i18n="天平每次可以给出三种结果：左重、右重、平衡。第一次把 8 枚分成 3、3、2 三组；第二次就只需在最多 3 枚中，拿 1 枚对 1 枚。每个结果，都把可能性缩小。">A balance has three possible outcomes: left heavier, right heavier, or balanced. First split 8 coins into groups of 3, 3, and 2. Then, among at most 3 candidates, weigh 1 against 1. Every result narrows the possibilities.</p></div>
 <p class="quiet-note"><span data-i18n="每一轮只有一枚重币。">Each round has exactly one heavier coin. </span><span data-i18n="找证据，比猜中更有意思。">Evidence is more interesting than a lucky guess.</span></p>
 </section>
@@ -124,7 +124,27 @@
 <p class="orbit-invitation" data-i18n="branch.orbitGuide">Pick a puzzle. Clear it to open an extra step and an extreme challenge outside the ring. Wander off to another puzzle whenever you like.</p>
 <p id="completion-guide" class="quiet-note"></p>
 </main>
-<section class="brand-bridge" id="brand-bridge" data-brand-target="quidence" data-bridge-theme="mint" data-no-translate="" aria-labelledby="brand-bridge-title"><a class="bridge-inner" href="https://www.quidence.com/" aria-labelledby="brand-bridge-title bridge-name" aria-describedby="bridge-description"><div class="bridge-copy"><p class="bridge-achievement" hidden="" aria-live="polite"></p><h2 class="bridge-title" id="brand-bridge-title">Ready to explore a subject more deeply?</h2><p class="bridge-description" id="bridge-description">Choose a subject in Quidence Education. Use interactive questions and projects to explore what you understand and what you might practice next.</p><p class="bridge-language">Available in English and Spanish.</p></div><div class="bridge-brand"><span class="bridge-name" id="bridge-name">Quidence Education</span><img class="bridge-logo" src="assets/quidence-logo.svg" alt="" aria-hidden="true"><span class="bridge-subbrand">Education</span><span class="bridge-action"><span class="bridge-action-label">Open Quidence Education</span><span class="bridge-action-arrow" aria-hidden="true">↗</span></span></div></a></section>
+<section class="puzzle-guides" aria-labelledby="puzzle-guides-title"><h2 id="puzzle-guides-title" data-i18n="guides.title">Puzzle guides</h2><p data-i18n="guides.lead">Rules, hints and full solutions for all 18 puzzles. Try one first, then compare notes.</p><ul>
+<li><a href="/water/" data-guide-link data-i18n="guide.water">Water jug puzzle</a></li>
+<li><a href="/lights/" data-guide-link data-i18n="guide.lights">Lights out on a ring</a></li>
+<li><a href="/coins/" data-guide-link data-i18n="guide.coins">8 coins, 2 weighings</a></li>
+<li><a href="/numbers/" data-guide-link data-i18n="guide.numbers">Is n² + n + 11 always prime?</a></li>
+<li><a href="/clock/" data-guide-link data-i18n="guide.clock">Clock steps</a></li>
+<li><a href="/tiles/" data-guide-link data-i18n="guide.tiles">Mutilated chessboard</a></li>
+<li><a href="/sums/" data-guide-link data-i18n="guide.sums">Magic triangle</a></li>
+<li><a href="/bridge/" data-guide-link data-i18n="guide.bridge">Bridge and torch problem</a></li>
+<li><a href="/takeaway/" data-guide-link data-i18n="guide.takeaway">21 stones game</a></li>
+<li><a href="/path/" data-guide-link data-i18n="guide.path">One-stroke puzzle</a></li>
+<li><a href="/search/" data-guide-link data-i18n="guide.search">Guess the number, 1 to 64</a></li>
+<li><a href="/logic/" data-guide-link data-i18n="guide.logic">Five-clue logic puzzle</a></li>
+<li><a href="/probability/" data-guide-link data-i18n="guide.probability">Two-dice probability</a></li>
+<li><a href="/sorting/" data-guide-link data-i18n="guide.sorting">Sorting network</a></li>
+<li><a href="/schedule/" data-guide-link data-i18n="guide.schedule">Two-machine scheduling</a></li>
+<li><a href="/coloring/" data-guide-link data-i18n="guide.coloring">Graph coloring</a></li>
+<li><a href="/fractions/" data-guide-link data-i18n="guide.fractions">Egyptian fractions: make 5/6</a></li>
+<li><a href="/reflection/" data-guide-link data-i18n="guide.reflection">Glue a torus</a></li>
+</ul></section>
+<section class="brand-bridge" id="brand-bridge" data-brand-target="quidence" data-bridge-theme="mint" data-no-translate="" aria-labelledby="brand-bridge-title"><a class="bridge-inner" href="https://www.quidence.com/" aria-labelledby="brand-bridge-title bridge-name" aria-describedby="bridge-description"><div class="bridge-copy"><p class="bridge-achievement" hidden="" aria-live="polite"></p><h2 class="bridge-title" id="brand-bridge-title">Ready to explore a subject more deeply?</h2><p class="bridge-description" id="bridge-description">Choose a subject in Quidence Education. Use interactive questions and projects to explore what you understand and what you might practice next.</p><p class="bridge-language">Available in English and Spanish.</p></div><div class="bridge-brand"><span class="bridge-name" id="bridge-name">Quidence Education</span><img class="bridge-logo" src="/assets/quidence-logo.svg" alt="" aria-hidden="true"><span class="bridge-subbrand">Education</span><span class="bridge-action"><span class="bridge-action-label">Open Quidence Education</span><span class="bridge-action-arrow" aria-hidden="true">↗</span></span></div></a></section>
 <footer class="play-footer original-footer"><div class="footer-identity"><span class="footer-spark" aria-hidden="true">18</span><div><strong data-i18n="qidolab / 小小的发现">qidolab / LITTLE DISCOVERIES</strong><span data-i18n="branch.footer">18 puzzles · Choose your next move</span></div></div><p class="footer-contact"><span data-contact-label>Questions or feedback? Email</span><br><a href="mailto:hello@quidence.com">hello@quidence.com</a></p><a class="footer-privacy" data-privacy-link="" href="/privacy/?lang=en">Privacy and local progress</a></footer>
 <script type="module" src="app.mjs"></script>
 <script type="module" src="more-games.mjs"></script>
@@ -137,7 +157,7 @@
 <script type="module" src="activities.mjs?v=1.1.0"></script>
 <script type="module" src="orbit-layout.mjs"></script>
 <script type="module" src="mobile-navigation.mjs"></script>
-<script type="module" src="footer.mjs"></script><script type="module" src="welcome.mjs?v=1.2.0"></script><script type="module" src="collection-nav.mjs?v=2"></script>
+<script type="module" src="footer.mjs"></script><script type="module" src="welcome.mjs?v=1.3.0"></script><script type="module" src="collection-nav.mjs?v=2"></script><script type="module" src="guide-links.mjs"></script>
 
 
 

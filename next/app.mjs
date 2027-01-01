@@ -1,4 +1,4 @@
-import {syncLanguageURL} from '../language-url.mjs';
+import {requestedLanguage,syncLanguageURL} from '../language-url.mjs';
 import {PUZZLES} from './puzzles.mjs';
 import * as E from './engine.mjs';
 import {LANGUAGES,t as translate} from './copy.mjs';
@@ -10,7 +10,7 @@ export function createApp(doc=document){
  const win=doc.defaultView,$=s=>doc.querySelector(s),all=s=>[...doc.querySelectorAll(s)],tutorial=createTutorial(doc,guideExtension);
  let lang='en',raw={},game='echo',round=0,side=null,selectedFeedback=null,hint=false,answer=false,notice='',storageFailed=false;
  try{lang=win.localStorage.getItem('quidence-locale-v1')||'en';raw=JSON.parse(win.localStorage.getItem(KEY)||'{}');}catch{storageFailed=true;}
- const requested=new URL(win.location.href).searchParams.get('lang');if(LANGUAGES.includes(requested))lang=requested;if(!LANGUAGES.includes(lang))lang='en';
+ const requested=requestedLanguage(win.location.href);if(LANGUAGES.includes(requested))lang=requested;if(!LANGUAGES.includes(lang))lang='en';
  const t=(k,p)=>translate(k,lang,p),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  function fields(p,d={},g){d=d&&typeof d==='object'?d:{};const assignment=Array(4).fill(null),taken=new Set();if(Array.isArray(d.assignment))d.assignment.slice(0,4).forEach((id,i)=>{if(Number.isInteger(id)&&id>=0&&id<4&&!taken.has(id)){assignment[i]=id;taken.add(id);}});
   const order=[];if(g==='both'&&Array.isArray(d.order))for(const id of d.order){if(Number.isInteger(id)&&id>=0&&id<p.cards.length&&!order.includes(id))order.push(id);else break;}

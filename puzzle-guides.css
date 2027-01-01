@@ -1,0 +1,11 @@
+/* Links to the eighteen written guides, below the puzzle ring on the home page. */
+.puzzle-guides{box-sizing:border-box;width:calc(100% - 48px);max-width:1120px;margin:44px auto 48px;color:#39493d;font-family:var(--ui-font)}
+.puzzle-guides h2{margin:0;font-size:25px;font-weight:730;letter-spacing:-.03em;line-height:1.3;color:#2f4538}
+.puzzle-guides p{margin:8px 0 22px;font-size:15px;line-height:1.6;color:#536855}
+.puzzle-guides ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:34px;margin:0;padding:0;list-style:none}
+.puzzle-guides li{border-top:1px solid #d3dac5}
+.puzzle-guides a{display:flex;align-items:center;min-height:48px;padding:6px 0;font-size:15px;line-height:1.4;color:#2f5c48;text-decoration:none;overflow-wrap:anywhere}
+.puzzle-guides a:hover{text-decoration:underline;text-underline-offset:4px}
+.puzzle-guides a:focus-visible{outline:3px solid #a45c28;outline-offset:2px}
+@media(max-width:860px){.puzzle-guides ul{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}}
+@media(max-width:520px){.puzzle-guides{width:calc(100% - 40px);margin:32px auto}.puzzle-guides ul{grid-template-columns:1fr}}

@@ -1,4 +1,4 @@
-import {syncLanguageURL} from '../language-url.mjs';
+import {requestedLanguage,syncLanguageURL} from '../language-url.mjs';
 import {createTutorial} from '../tutorial.mjs?v=4';
 import {ROUNDS24,CODES,OPS,SYMBOL,initialCards,replay24,combine,won24,solve24,valueText,calculate,scoreCode,validGuess,candidateCodes,filterCandidates,fresh24,freshCode,restoreProgress,generate24,generateCode} from './engine.mjs';
 import {LANGUAGES,translate} from './copy.mjs';
@@ -10,7 +10,7 @@ export function createApp(doc=document) {
   const storageKey='qidolab-v2-progress-v1';
   let language='en',raw=null,storageFailed=false;
   try{language=win.localStorage.getItem('quidence-locale-v1')||'en';raw=win.localStorage.getItem(storageKey);}catch{storageFailed=true;}
-  const requested=new URL(win.location.href).searchParams.get('lang');if(LANGUAGES.includes(requested))language=requested;
+  const requested=requestedLanguage(win.location.href);if(LANGUAGES.includes(requested))language=requested;
   if(!LANGUAGES.includes(language))language='en';
   const progress=restoreProgress(raw),previous={};
   const sync=createProgressSync(()=>win.localStorage,storageKey,restoreProgress,['solved','usedHint','revealed']);sync.remember(progress,progress);

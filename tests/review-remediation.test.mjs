@@ -6,7 +6,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {JSDOM} from 'jsdom';
 import {headers,publicPages} from '../scripts/build-headers.mjs';
-import {syncLanguageURL,languageCodes,pages} from '../language-url.mjs';
+import {syncLanguageURL,languageCodes,localizedPath,pages} from '../language-url.mjs';
 const root=new URL('../',import.meta.url);
 
 test('CSP allows exactly the published inline scripts and leaves revalidation enabled',()=>{
@@ -35,8 +35,8 @@ test('language URLs keep the game route and expose matching canonical and altern
   const dom=new JSDOM(fs.readFileSync(new URL('.'+route+'index.html',root),'utf8'),{url:'https://qidolab.test'+route+'?campaign=sample#coins'}),d=dom.window.document;
   syncLanguageURL(d,lang);const url=new URL(dom.window.location.href);
   assert.equal(dom.window.localStorage.getItem('quidence-locale-v1'),lang);
-  assert.equal(url.hash,'#coins');assert.equal(url.searchParams.get('campaign'),'sample');assert.equal(url.searchParams.get('lang'),lang);
-  assert.equal(d.querySelector('link[rel=canonical]').href,'https://qidolab.com'+route+'?lang='+lang);
+  assert.equal(url.hash,'#coins');assert.equal(url.searchParams.get('campaign'),'sample');assert.equal(url.searchParams.has('lang'),false);assert.equal(url.pathname,localizedPath(route,lang));
+  assert.equal(d.querySelector('link[rel=canonical]').href,'https://qidolab.com'+localizedPath(route,lang));
   assert.equal(d.querySelectorAll('link[hreflang]').length,5);assert.ok(d.querySelector('meta[name=description]').content.length>20);dom.window.close();
  }
 });
@@ -47,7 +47,7 @@ test('static English metadata matches the generator before JavaScript runs',()=>
   const dom=new JSDOM(fs.readFileSync(new URL('.'+route+'index.html',root),'utf8')),d=dom.window.document;
   assert.equal(d.title,'Qidolab · '+title,route);
   assert.equal(d.querySelector('meta[name=description]').content,description,route);
-  assert.equal(d.querySelector('link[rel=canonical]').href,'https://qidolab.com'+route+'?lang=en',route);
+  assert.equal(d.querySelector('link[rel=canonical]').href,'https://qidolab.com'+route,route);
   dom.window.close();
  }
 });

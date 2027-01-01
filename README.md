@@ -4,7 +4,7 @@ Target domain: https://qidolab.com/
 
 中文版上线教程：[Qidolab 上线步骤](DEPLOYMENT.zh-CN.md)。
 
-This repository contains the complete static site: 18 original puzzles, optional extra steps, extreme challenges and English, Simplified Chinese, Taiwan Traditional Chinese and Spanish interfaces. All runtime scripts, styles and logos use local relative paths. No installation or compilation is needed. The entry point is `index.html` at the repository root.
+This repository contains the complete static site: 18 original puzzles, optional extra steps, extreme challenges and English, Simplified Chinese, Taiwan Traditional Chinese and Spanish interfaces. All runtime scripts, styles and logos are local files. No installation or compilation is needed to serve the site: the pages produced by `npm run build` are committed. The entry point is `index.html` at the repository root.
 
 The warm-cream theme uses warm charcoal, fresh emerald panels, mint controls and muted apricot on desktop (980px and wider). Narrow screens retain cream, midnight blue and lake blue. The earlier appearance comparison preview is archived in the original repository's history; its controls are not loaded by this production page.
 
@@ -81,6 +81,20 @@ From the repository root, run `python3 -m http.server 8080` and open http://loca
 
 First-time visitors start in English. The language menu includes English, 简体中文, 繁體中文 (`zh-TW`, Taiwan usage), and Español. A valid saved preference remains in use on return visits. Taiwan copy is stored locally in `zh-tw-copy.mjs`, prepared offline from authored text using OpenCC with interface/math terminology edits. The game never loads a conversion library or translation service from a CDN.
 
+### Addresses for each language and puzzle
+
+Search engines index one address per page, so every language and every puzzle has its own static HTML page. It already contains its text, title, description, canonical and `hreflang` links before any script runs.
+
+| Page | English | Other languages |
+| --- | --- | --- |
+| Collections (`/`, `/2/`, `/2/experiments/`, `/next/`, `/classics/`) | `/2/` | `/zh-CN/2/`, `/zh-TW/2/`, `/es-MX/2/` |
+| Written guide for each of the 18 puzzles | `/bridge/` | `/zh-CN/bridge/`, `/zh-TW/bridge/`, `/es-MX/bridge/` |
+
+- The language folders and the 18 guide folders are generated. Do not edit them by hand. Edit the English collection page, the copy modules, `language-url.mjs` (titles and descriptions) or `scripts/guides/` (guide text), then run `npm run build` and commit the result. `npm test` fails when a generated page is out of date.
+- `scripts/guides/answers.mjs` holds each printed solution as data. Tests replay it through the game engines, so a guide cannot show a wrong answer.
+- Older `?lang=zh-TW` links move to the matching folder through `language-redirect.js` and keep the `#puzzle` and other parameters. Progress is stored per site, not per page, so it is unaffected. `/privacy/`, `/account/` and `/playtest/` keep `?lang=`.
+- Changing language inside a game does not reload the page; only the address changes.
+
 ### Regression checks
 
 Run `npm ci --ignore-scripts` and `npm test` with Node.js 24. The test-only jsdom dependency is not loaded by the site or published as a static asset. Checks cover nonempty regional copy and placeholders, all 18 original activities in all four languages, moves and undo/reset, and the 18 extra steps and extreme challenges. Language changes must preserve game saves, predictions, reviews and answer drafts; invalid answers and viewing solutions must not award crowns. GitHub Actions runs these checks for pull requests and main.
@@ -121,7 +135,7 @@ Run `npm ci --ignore-scripts` and `npm test` for the original and v2 checks. Ser
 
 ## 2026-10-14 · Reviewed improvements
 
-See [the corrected review implementation](docs/external-review-2026-10-14.md) for scope and remaining conditions. Public collections have shareable language URLs, the homepage has an English fallback before JavaScript, Traditional copy loads on demand, and all game entries link to [privacy and local progress](privacy/). Run `npm run build:metadata` after metadata changes and `npm run build:headers` after changing an inline script/importmap, then `npm test`.
+See [the corrected review implementation](docs/external-review-2026-10-14.md) for scope and remaining conditions. Public collections have shareable language URLs, the homepage has an English fallback before JavaScript, Traditional copy loads on demand, and all game entries link to [privacy and local progress](privacy/). Run `npm run build` after changing page text, metadata or an inline script/importmap, then `npm test`.
 
 ## Licensing and rights / 版权与授权
 

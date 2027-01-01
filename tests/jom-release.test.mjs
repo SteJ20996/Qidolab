@@ -24,7 +24,7 @@ for(const [file,create] of [['2/index.html',baseApp],['2/experiments/index.html'
  if(file.includes('experiments')){
   assert.ok(imports['../../playtest/copy.mjs']);
   assert.equal(d.querySelector('meta[name=robots]'),null);
-  assert.equal(d.querySelector('.collection-choice[aria-current=page]').getAttribute('href'),'/2/');
+  assert.equal(d.querySelector('.collection-choice[aria-current=page]').getAttribute('href'),'/es-MX/2/');
   d.querySelector('[data-game=borrow]').click();assert.ok(d.querySelector('.borrow-layout'));
   d.querySelector('[data-action=borrow]').click();assert.equal(d.querySelector('.debt-card .big-value').textContent,'3');
  }

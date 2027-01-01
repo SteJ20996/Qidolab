@@ -1,9 +1,9 @@
 import translations from './translations.mjs';
-import {syncLanguageURL} from './language-url.mjs';
+import {requestedLanguage,syncLanguageURL} from './language-url.mjs';
 export const locales = ['zh-CN', 'en', 'es-MX', 'zh-TW'];
 export let locale = 'en';
 try { const saved = localStorage.getItem('quidence-locale-v1'); if (locales.includes(saved)) locale = saved; } catch {}
-try {const requested=new URL(location.href).searchParams.get('lang');if(locales.includes(requested))locale=requested;}catch{}
+try {locale=requestedLanguage(location.href)??locale;}catch{}
 let taiwanCopy=null,taiwanPromise=null,localeRequest=0;
 function loadTaiwanCopy(){
  if(taiwanCopy)return Promise.resolve();
